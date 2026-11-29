@@ -32,7 +32,16 @@ export type RecentExpenseItem = {
   currency: string;
   ledger_currency: string;
 };
-export type Summary = { total_minor: number; count: number; by_category: { name: string; amount_minor: number; share_bp: number }[]; by_day: { date: string; amount_minor: number }[]; top_merchants: { name: string; amount_minor: number; count: number }[]; compare: { diff_minor: number; pct_bp: number | null }; currency: string };
+export type Summary = {
+  total_minor: number;
+  count: number;
+  by_category: { name: string; amount_minor: number; share_bp: number }[];
+  by_day: { date: string; amount_minor: number }[];
+  top_merchants: { name: string; amount_minor: number; count: number }[];
+  top_items?: { name: string; amount_minor: number; count: number }[];
+  compare: { diff_minor: number; pct_bp: number | null };
+  currency: string;
+};
 
 export type ReceiptItem = {
   id?: string;
@@ -210,14 +219,23 @@ export const api = {
   ledgers: () => request<{ ledgers: Ledger[] }>("/ledgers"),
   ledger: (id: string) => request<Ledger & { members: LedgerMember[] }>(`/ledgers/${id}`),
   receipts: (id: string, query = "") => request<{ items: Receipt[]; next_cursor: string | null }>(`/ledgers/${id}/receipts${query}`),
-  recentExpenseItems: (id: string, limit = 5, cursor?: string, key? : string) => {
+  recentExpenseItems: (
+    id: string,
+    limit = 5,
+    cursor?: string,
+    key?: string,
+    period?: string,
+  ) => {
     const query = new URLSearchParams({ limit: String(limit) });
     if (cursor) query.set("cursor", cursor);
     if (key) query.set("key", key);
+    if (period) query.set("period", period);
     return request<{ items: RecentExpenseItem[]; next_cursor: string | null }>(
       `/ledgers/${id}/recent-items?${query.toString()}`,
     );
   },
+  exportCsvUrl: (id: string, period: string) =>
+    `${API_PREFIX}/ledgers/${encodeURIComponent(id)}/export?format=csv&period=${encodeURIComponent(period)}`,
   receipt: (receiptId: string) => request<ReceiptDetail>(`/receipts/${receiptId}`),
   patchReceipt: (receiptId: string, payload: ReceiptPatchPayload) => request<ReceiptDetail>(`/receipts/${receiptId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   confirmReceipt: (receiptId: string) => request<{ id: string; status: string; updated_at: string }>(`/receipts/${receiptId}/confirm`, { method: "POST" }),

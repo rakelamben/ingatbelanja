@@ -89,6 +89,21 @@ def summary(ledger_id: str):
             }
             for row in category_rows
         ]
+        top_item_rows = connection.execute(
+            "SELECT MIN(li.name) AS name, SUM(COALESCE(li.amount_ledger_minor, li.amount_minor, 0)) AS amount_minor, COUNT(*) AS count "
+            "FROM line_items li JOIN receipts r ON r.id = li.receipt_id "
+            "WHERE r.ledger_id = ? AND r.status = 'confirmed' AND r.deleted_at IS NULL AND r.purchased_on BETWEEN ? AND ? "
+            "GROUP BY li.name_norm ORDER BY amount_minor DESC, count DESC LIMIT 10",
+            (ledger_id, start, end),
+        ).fetchall()
+        top_items = [
+            {
+                "name": row["name"] or "Item",
+                "amount_minor": row["amount_minor"] or 0,
+                "count": row["count"] or 0,
+            }
+            for row in top_item_rows
+        ]
         period_start = date.fromisoformat(start)
         previous_end = period_start - timedelta(days=1)
         previous_start = previous_end - (date.fromisoformat(end) - period_start)
@@ -115,6 +130,7 @@ def summary(ledger_id: str):
                         by_merchant.items(), key=lambda item: item[1][0], reverse=True
                     )[:10]
                 ],
+                "top_items": top_items,
                 "compare": {
                     "prev_from": previous_start.isoformat(),
                     "prev_to": previous_end.isoformat(),

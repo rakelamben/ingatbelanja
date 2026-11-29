@@ -181,7 +181,8 @@ describe("ReportsPage", () => {
         { date: "2026-11-02", amount_minor: 60000 },
         { date: "2026-11-03", amount_minor: 90000 },
       ],
-      top_merchants: [],
+      top_merchants: [{ name: "Superindo", amount_minor: 90000, count: 2 }],
+      top_items: [{ name: "Beras 5kg", amount_minor: 65000, count: 1 }],
       compare: { diff_minor: 25000, pct_bp: 2000 },
       currency: "IDR",
     });
@@ -205,9 +206,21 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Rp\s?150\.000/)).toBeTruthy();
     expect(screen.getByText("Jumlah transaksi")).toBeTruthy();
     expect(screen.getByText("Rata-rata per transaksi")).toBeTruthy();
-    expect(screen.getByText(/Rp\s?30\.000/)).toBeTruthy();
+    expect(screen.getAllByText(/Rp\s?30\.000/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("+20.0%")).toBeTruthy();
+    expect(screen.getByText("Toko Teratas")).toBeTruthy();
+    expect(screen.getByText("Superindo")).toBeTruthy();
+    expect(screen.getByText("Item Teratas")).toBeTruthy();
+    expect(screen.getByText("Beras 5kg")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ekspor CSV" }).getAttribute("href")).toContain(
+      "/ledgers/ledger-home/export?format=csv&period=",
+    );
+    expect(screen.queryByRole("link", { name: /lihat semua/i })).toBeNull();
     expect(await screen.findByText("Kopi")).toBeTruthy();
+
+    // Progressive disclosure: expand remaining categories
+    fireEvent.click(screen.getByRole("button", { name: /lihat semua kategori \(5\)/i }));
+    expect(screen.getByText("Hiburan")).toBeTruthy();
 
     await waitFor(() => expect(apexChartMock.create).toHaveBeenCalledTimes(2));
     expect(apexChartMock.create).toHaveBeenCalledWith(
@@ -219,7 +232,7 @@ describe("ReportsPage", () => {
     );
   });
 
-  it("uses the date button's month picker to reload the selected period", async () => {
+  it("uses the date button's month picker and prev/next buttons to reload the selected period", async () => {
     render(
       <SessionProvider initialSession={session}>
         <LedgerSelectionProvider>
@@ -244,6 +257,19 @@ describe("ReportsPage", () => {
     expect(await screen.findByText("Oktober 2026")).toBeTruthy();
     await waitFor(() => {
       expect(api.summary).toHaveBeenLastCalledWith("ledger-home", "2026-10");
+      expect(api.recentExpenseItems).toHaveBeenLastCalledWith(
+        "ledger-home",
+        20,
+        undefined,
+        undefined,
+        "2026-10",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Bulan sebelumnya" }));
+    expect(await screen.findByText("September 2026")).toBeTruthy();
+    await waitFor(() => {
+      expect(api.summary).toHaveBeenLastCalledWith("ledger-home", "2026-09");
     });
   });
 });

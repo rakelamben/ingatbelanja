@@ -117,7 +117,7 @@ export function HistoryPage() {
   
   ///load by item
   useEffect(() => {
-    if (!ledger?.id || activeGroup !== "items") return;
+    if (!ledger?.id || activeGroup !== "item") return;
 
     let cancelled = false;
     itemsLoadingMoreRef.current = false;

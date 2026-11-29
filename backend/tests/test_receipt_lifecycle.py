@@ -269,3 +269,61 @@ def test_custom_budget_date_range_status_and_delete(tmp_path):
     after_del = client.get(f"/api/v1/ledgers/{ledger_id}/budgets/status")
     assert after_del.json["limit_minor"] is None
 
+
+def test_summary_top_items_and_recent_items_period_filter(tmp_path):
+    app = make_app(tmp_path)
+    client, csrf, ledger_id = register(app)
+
+    client.post(
+        f"/api/v1/ledgers/{ledger_id}/receipts/manual",
+        json={
+            "purchased_on": "2026-11-10",
+            "merchant_name": "Kopi Kenangan",
+            "currency": "IDR",
+            "amount_minor": 40000,
+            "items": [
+                {"name": "Latte", "amount_minor": 25000},
+                {"name": "Roti", "amount_minor": 15000},
+            ],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    client.post(
+        f"/api/v1/ledgers/{ledger_id}/receipts/manual",
+        json={
+            "purchased_on": "2026-11-15",
+            "merchant_name": "Kopi Kenangan",
+            "currency": "IDR",
+            "amount_minor": 25000,
+            "items": [{"name": "Latte", "amount_minor": 25000}],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    client.post(
+        f"/api/v1/ledgers/{ledger_id}/receipts/manual",
+        json={
+            "purchased_on": "2026-10-12",
+            "merchant_name": "Warung Lama",
+            "currency": "IDR",
+            "amount_minor": 30000,
+            "items": [{"name": "Bakso", "amount_minor": 30000}],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    summary = client.get(f"/api/v1/ledgers/{ledger_id}/reports/summary?period=2026-11")
+    assert summary.status_code == 200
+    assert summary.json["top_items"][0]["name"] == "Latte"
+    assert summary.json["top_items"][0]["amount_minor"] == 50000
+    assert summary.json["top_items"][0]["count"] == 2
+
+    nov_items = client.get(f"/api/v1/ledgers/{ledger_id}/recent-items?limit=20&period=2026-11")
+    assert nov_items.status_code == 200
+    nov_names = [item["name"] for item in nov_items.json["items"]]
+    assert "Latte" in nov_names
+    assert "Bakso" not in nov_names
+
+    oct_items = client.get(f"/api/v1/ledgers/{ledger_id}/recent-items?limit=20&period=2026-10")
+    assert oct_items.status_code == 200
+    assert [item["name"] for item in oct_items.json["items"]] == ["Bakso"]
+

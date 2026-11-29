@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -248,6 +248,20 @@ def list_recent_items(ledger_id: str):
             )
             query = f"%{normalize_text(request.args['key'])}%"
             params.append(query)
+        period = request.args.get("period")
+        if period:
+            try:
+                first = date.fromisoformat(f"{period}-01")
+            except ValueError as error:
+                raise ProblemError(422, "PERIOD_INVALID", "Period must be YYYY-MM") from error
+            next_month = date(
+                first.year + (first.month == 12),
+                1 if first.month == 12 else first.month + 1,
+                1,
+            )
+            last = next_month - timedelta(days=1)
+            clauses.append("r.purchased_on BETWEEN ? AND ?")
+            params.extend([first.isoformat(), last.isoformat()])
         params.append(limit + 1)
         rows = connection.execute(
             "SELECT li.id, li.receipt_id, li.category_id, c.name AS category_name, "
