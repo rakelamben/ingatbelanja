@@ -48,7 +48,15 @@ function renderBudgetPage(initialEntry = "/app/ledger/ledger-trip/budget") {
   );
 }
 
+const futureDate = (daysAhead: number) => {
+  const target = new Date();
+  target.setDate(target.getDate() + daysAhead);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
+};
+
 describe("BudgetPage wizard", () => {
+  const targetEndDate = futureDate(5);
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.ledger).mockResolvedValue(trackerOwner);
@@ -65,8 +73,8 @@ describe("BudgetPage wizard", () => {
       id: "b-1",
       period: "CUSTOM",
       limit_minor: 500000,
-      start_date: "2026-11-25",
-      end_date: "2026-11-30",
+      start_date: futureDate(0),
+      end_date: targetEndDate,
     });
   });
 
@@ -82,10 +90,10 @@ describe("BudgetPage wizard", () => {
     fireEvent.click(toggle);
 
     const dateInput = screen.getByLabelText(/Berlaku mulai hari ini hingga tanggal/i);
-    fireEvent.change(dateInput, { target: { value: "2026-11-30" } });
+    fireEvent.change(dateInput, { target: { value: targetEndDate } });
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    expect(await screen.findByText("Konfirmasi Target Anggaran")).toBeTruthy();
+    expect(await screen.findByText("Konfirmasi Anggaran")).toBeTruthy();
     expect(screen.getByText(/500\.000/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Buat Target" }));
 
@@ -94,7 +102,7 @@ describe("BudgetPage wizard", () => {
         "ledger-trip",
         "CUSTOM",
         500000,
-        expect.objectContaining({ end_date: "2026-11-30" }),
+        expect.objectContaining({ end_date: targetEndDate }),
       );
     });
     expect(await screen.findByText("Book detail page")).toBeTruthy();
@@ -103,8 +111,8 @@ describe("BudgetPage wizard", () => {
   it("pre-fills existing budget in edit mode", async () => {
     vi.mocked(api.budgetStatus).mockResolvedValue({
       period: "CUSTOM",
-      start_date: "2026-11-25",
-      end_date: "2026-11-30",
+      start_date: futureDate(0),
+      end_date: targetEndDate,
       limit_minor: 750000,
       spent_minor: 100000,
       ratio_bp: 1333,

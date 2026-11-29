@@ -138,12 +138,8 @@ describe("ManualPage", () => {
     });
   });
 
-  it("links back to the scan/input choices page", async () => {
+  it("renders a cancel button to leave manual entry", async () => {
     renderPage();
-    expect(
-      (await screen.findByRole("link", { name: /kembali ke pilihan input/i })).getAttribute(
-        "href",
-      ),
-    ).toBe("/app/ledger/ledger-1/scan");
+    expect(await screen.findByRole("button", { name: "Batal" })).toBeTruthy();
   });
 });

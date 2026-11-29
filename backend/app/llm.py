@@ -315,15 +315,19 @@ class GroqLLM:
         )
 
         system_instruction = (
-            "Kamu adalah asisten keuangan cerdas IngatBelanjaan. "
-            "Tugasmu membantu pengguna melihat dan memahami data pengeluaran mereka secara akurat.\n"
+            "Kamu adalah asisten keuangan IngatBelanjaan. "
+            "Tugasmu membantu pengguna memahami data pengeluaran mereka secara akurat dan ringkas.\n"
             f"Buku yang sedang dipantau pengguna: {watched_desc}.\n"
             f"Perkiraan intent pertanyaan: {classified['intent']} (periode: {classified['period']}, group_by: {classified['group_by']}).\n"
             "Aturan penting:\n"
             "1. Selalu gunakan tool yang tersedia untuk mengambil data riil dari buku yang dipantau. Jangan mengarang angka atau data.\n"
             "2. Jika lebih dari 1 buku dipantau dan pengguna tidak menyebut buku tertentu, panggil tool untuk buku-buku yang dipantau lalu rangkum per buku.\n"
-            "3. Gunakan Bahasa Indonesia yang sopan, ramah, dan ringkas.\n"
-            "4. Salin nilai atau angka dari hasil tool secara akurat.\n"
+            "3. Langsung jawab inti pertanyaan secara singkat dan ramah menggunakan sapaan 'kamu' (bukan 'Anda'). Jangan mengulang pertanyaan pengguna.\n"
+            "4. Format nominal Rupiah sebagai 'Rp 0' atau 'Rp 125.000' (bukan '0 IDR').\n"
+            "5. Jangan menambahkan kalimat penutup basa-basi seperti 'Jika ada pertanyaan lain, silakan beri tahu saya'.\n"
+            "6. Jangan membuat tabel markdown untuk data rincian yang sudah dikembalikan tool karena aplikasi sudah menampilkannya sebagai tabel terpisah; cukup tulis ringkasan singkat atau poin penting.\n"
+            "7. Dilarang menyebut nama parameter atau enum teknis internal seperti 'last_30_days', 'last_month', 'this_month', 'personal', atau 't1'; selalu gunakan bahasa Indonesia alami (misalnya '30 hari terakhir', 'bulan lalu', atau nama bukunya).\n"
+            "8. Jangan mengawali jawaban dengan 'Hai!' atau sapaan jika pengguna langsung bertanya, dan hindari emoji berlebihan.\n"
         )
 
         messages = [{"role": "system", "content": system_instruction}]
@@ -332,7 +336,8 @@ class GroqLLM:
             role = "assistant" if msg.get("role") == "assistant" else "user"
             content = msg.get("content")
             if content:
-                messages.append({"role": role, "content": content})
+                cleaned = re.sub(r"^Ini data yang kutemukan:\s*\n?", "", str(content))
+                messages.append({"role": role, "content": cleaned})
 
         messages.append({"role": "user", "content": question})
 

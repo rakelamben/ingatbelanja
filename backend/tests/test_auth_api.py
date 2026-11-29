@@ -90,7 +90,7 @@ def test_openapi_and_readiness(tmp_path) -> None:
     assert openapi.json["openapi"] == "3.0.3"
     assert "/auth/register" in openapi.json["paths"]
     assert ready.status_code == 200
-    assert ready.json["schema_version"] == 5
+    assert ready.json["schema_version"] == 6
 
 
 def test_security_headers_and_request_id(tmp_path) -> None:
@@ -168,6 +168,12 @@ def test_change_password_revokes_other_sessions(tmp_path) -> None:
 
 
 def test_admin_reset_password_revokes_sessions(tmp_path, monkeypatch) -> None:
+    import sys
+    from pathlib import Path
+
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        monkeypatch.syspath_prepend(root)
     import tasks
 
     client = make_client(tmp_path)

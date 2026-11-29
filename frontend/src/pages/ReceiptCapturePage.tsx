@@ -4,7 +4,7 @@ import Webcam from "react-webcam";
 import { ApiError, api } from "../lib/api";
 import { useLedger } from "../context/LedgerContext";
 import { receiptReviewPath } from "../lib/routes";
-import { Button, EmptyState, Icon } from "../components/ui";
+import { Button, EmptyState, Icon, LoadingState } from "../components/ui";
 import { SiRecord } from '@sargamicons/react/duotone';
 import { BottomDialog } from "../components/BottomDialog";
 import { SiClose } from "@sargamicons/react/fill";
@@ -50,7 +50,7 @@ function screenshotToFile(dataUrl: string) {
 }
 
 export function ReceiptCapturePage() {
-  const { ledger } = useLedger();
+  const { ledger, loading: ledgerLoading } = useLedger();
   const navigate = useNavigate();
   const location = useLocation();
   const webcamRef = useRef<Webcam>(null);
@@ -212,6 +212,10 @@ export function ReceiptCapturePage() {
     event.target.value = "";
     if (file) void upload(file);
   };
+
+  if (ledgerLoading) {
+    return <LoadingState label="Memuat buku…" />;
+  }
 
   if (!ledger) {
     return (

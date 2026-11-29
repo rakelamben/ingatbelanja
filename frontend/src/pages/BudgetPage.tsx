@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useLedger } from "../context/LedgerContext";
 import { Alert, Button, EmptyState, LoadingState } from "../components/ui";
+import { formatCurrency as formatMoney } from "../lib/money";
 
 const localDate = (daysToAdd = 2) => {
   const target = new Date();
@@ -13,15 +14,6 @@ const localDate = (daysToAdd = 2) => {
 
   return `${year}-${month}-${day}`;
 };
-
-function formatMoney(amount: number, currency: string) {
-  const minorUnit = currency === "IDR" ? 0 : 2;
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: minorUnit,
-  }).format(amount / 10 ** minorUnit);
-}
 
 function formatDateLabel(dateStr: string) {
   const parsed = new Date(`${dateStr}T00:00:00`);

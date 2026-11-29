@@ -1,4 +1,5 @@
 export type User = { id: string; username: string; display_name: string | null };
+export type LedgerMember = User & { role?: "owner" | "member"; joined_at?: string };
 export type Session = { user: User; csrf_token: string; personal_ledger_id: string; ai_notice_acknowledged: boolean };
 export type Ledger = { id: string; name: string; type: "personal" | "tracker"; currency: string; role: "owner" | "member"; member_count: number, sum_spend: number};
 export type LedgerInvite = {
@@ -207,7 +208,7 @@ export const api = {
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   ackAiNotice: () => request<void>("/auth/ack-ai-notice", { method: "POST" }),
   ledgers: () => request<{ ledgers: Ledger[] }>("/ledgers"),
-  ledger: (id: string) => request<Ledger & { members: User[] }>(`/ledgers/${id}`),
+  ledger: (id: string) => request<Ledger & { members: LedgerMember[] }>(`/ledgers/${id}`),
   receipts: (id: string, query = "") => request<{ items: Receipt[]; next_cursor: string | null }>(`/ledgers/${id}/receipts${query}`),
   recentExpenseItems: (id: string, limit = 5, cursor?: string, key? : string) => {
     const query = new URLSearchParams({ limit: String(limit) });
@@ -222,6 +223,7 @@ export const api = {
   confirmReceipt: (receiptId: string) => request<{ id: string; status: string; updated_at: string }>(`/receipts/${receiptId}/confirm`, { method: "POST" }),
   reprocessReceipt: (receiptId: string) => request<{ id: string; status: string }>(`/receipts/${receiptId}/reprocess`, { method: "POST" }),
   deleteReceipt: (receiptId: string) => request<void>(`/receipts/${receiptId}`, { method: "DELETE" }),
+  restoreReceipt: (receiptId: string) => request<{ id: string; status: string }>(`/receipts/${receiptId}/restore`, { method: "POST" }),
   categories: (ledgerId: string) => request<{ categories: Category[] }>(`/ledgers/${ledgerId}/categories`),
   createCategory: (ledgerId: string, name: string) =>
     request<Category>(`/ledgers/${ledgerId}/categories`, { method: "POST", body: JSON.stringify({ name }) }),
@@ -300,6 +302,7 @@ export const api = {
   activity: (id: string) => request<{ items: { action: string; entity_type: string; username: string; created_at: string }[] }>(`/ledgers/${id}/activity`),
   chatThreads: () => request<{ threads: { id: string; title: string; created_at: string; updated_at: string }[] }>("/chat/threads"),
   createChatThread: () => request<{ id: string; title: string }>("/chat/threads", { method: "POST" }),
+  deleteChatThread: (id: string) => request<void>(`/chat/threads/${encodeURIComponent(id)}`, { method: "DELETE" }),
   chatMessages: (id: string) => request<{ messages: { id: string; role: "user" | "assistant"; content: string; blocks?: { title: string; columns: string[]; rows: string[][] }[]; verified: boolean }[] }>(`/chat/threads/${id}/messages`),
   sendChat: (id: string, content: string, ledgerIds?: string[]) =>
     request<{

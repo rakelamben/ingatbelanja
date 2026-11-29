@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     fx_base_url: str = "https://api.frankfurter.dev/v2"
     fx_timeout_s: float = 5.0
-    required_schema_version: int = 5
+    required_schema_version: int = 6
     max_upload_mb: int = 12
     max_image_pixels: int = 40_000_000
     min_image_short_side: int = 480

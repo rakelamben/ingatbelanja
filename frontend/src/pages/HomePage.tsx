@@ -8,16 +8,7 @@ import { ledgerPath, scanReturnState } from "../lib/routes";
 import { EmptyState, ErrorState, LoadingState } from "../components/ui";
 import { LedgerSwitcher } from "../components/LedgerSwitcher";
 import { RecentExpenses } from "../components/RecentExpenses";
-
-const formatMoney = (amount: number | null, currency: string) => {
-  if (amount == null) return "—";
-  const formatter = new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency,
-  });
-  const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-  return formatter.format(amount / 10 ** fractionDigits).replace(/[\u00a0\u202f]/g, "");
-};
+import { formatCurrency as formatMoney } from "../lib/money";
 
 const currentMonth = () => {
   const now = new Date();

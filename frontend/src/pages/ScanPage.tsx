@@ -1,12 +1,16 @@
 import { Link, useLocation } from "react-router-dom";
 import { useLedger } from "../context/LedgerContext";
 import { ledgerPath } from "../lib/routes";
-import { EmptyState } from "../components/ui";
+import { EmptyState, LoadingState } from "../components/ui";
 import { SiAiScan, SiBallot } from "@sargamicons/react/fill";
 
 export function ScanPage() {
-  const { ledger } = useLedger();
+  const { ledger, loading: ledgerLoading } = useLedger();
   const location = useLocation();
+
+  if (ledgerLoading) {
+    return <LoadingState label="Memuat buku…" />;
+  }
 
   if (!ledger) {
     return (

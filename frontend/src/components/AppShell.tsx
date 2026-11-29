@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { PageTransition } from "./PageTransition";
 import { useSession } from "../context/SessionContext";
 import { useLedgerSelection } from "../context/LedgerSelectionContext";
 import {
@@ -124,6 +125,7 @@ export function AppShell() {
                 ? navigate(resolveExpenseCompleteTarget(location.state, "/home"))
                 : navigate(-1)
             }
+            className="cursor-pointer"
           >
             <SiClose className="text-2xl" />
           </button>
@@ -134,7 +136,7 @@ export function AppShell() {
     if (/^\/app\/books\/[^/]+$/.test(path) && !path.endsWith("/create")) {
       return {
         title: "Detail Buku",
-        button2: <Link to={"/app/books"}><SiChevronLeftAlt className="text-xl"/></Link>
+        button2: <Link to={"/app/books"} className="cursor-pointer"><SiChevronLeftAlt className="text-xl"/></Link>
       };
     }
     if (path === "/analytic" || path.endsWith("/analytics")) return {
@@ -142,7 +144,7 @@ export function AppShell() {
     };
     if (path.endsWith("/history")) return {
       title: "Riwayat",
-      button2: <Link to={"/home"}><SiChevronLeftAlt className="text-xl"/></Link>
+      button2: <Link to={"/home"} className="cursor-pointer"><SiChevronLeftAlt className="text-xl"/></Link>
     };
     if (path.endsWith("/scan/capture")) return {
       title: "Ambil Foto Struk",
@@ -156,6 +158,7 @@ export function AppShell() {
               state: location.state,
             })
           }
+          className="cursor-pointer"
         >
           <SiChevronLeftAlt className="text-2xl" />
         </button>
@@ -169,6 +172,7 @@ export function AppShell() {
           type="button"
           aria-label="Kembali"
           onClick={() => navigate("/home")}
+          className="cursor-pointer"
         >
           <SiClose className="text-2xl" />
         </button>
@@ -181,6 +185,7 @@ export function AppShell() {
           type="button"
           aria-label="Kembali"
           onClick={() => navigate(resolveScanBackTarget(location.state))}
+          className="cursor-pointer"
         >
           <SiChevronLeftAlt className="text-2xl" />
         </button>
@@ -198,6 +203,7 @@ export function AppShell() {
               state: location.state,
             })
           }
+          className="cursor-pointer"
         >
           <SiChevronLeftAlt className="text-2xl" />
         </button>
@@ -210,6 +216,7 @@ export function AppShell() {
           type="button"
           aria-label="Kembali"
           onClick={() => navigate(-1)}
+          className="cursor-pointer"
         >
           <SiClose className="text-2xl" />
         </button>
@@ -223,6 +230,7 @@ export function AppShell() {
           onClick={() =>
             navigate(`/app/books/${encodeURIComponent(ledgerId)}`)
           }
+          className="cursor-pointer"
         >
           <SiChevronLeftAlt className="text-2xl" />
         </button>
@@ -236,6 +244,7 @@ export function AppShell() {
           type="button"
           aria-label="Kembali"
           onClick={() => navigate(-1)}
+          className="cursor-pointer"
         >
           <SiClose className="text-2xl" />
         </button>
@@ -281,7 +290,9 @@ export function AppShell() {
         {topBarElement.button}
       </header>
       <main id="main" tabIndex={-1} className="page-content pt-18">
-        <Outlet />
+        <PageTransition>
+          <Outlet />
+        </PageTransition>
       </main>
       {!hideBottomNav && (
         <nav className="bottom-nav bg-white px-3" aria-label="Navigasi utama">

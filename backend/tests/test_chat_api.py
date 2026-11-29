@@ -138,3 +138,23 @@ def test_chat_watched_ledgers_filtering_and_budget_intent(tmp_path):
     assert oos_res.status_code == 200
     assert "pengeluaran" in oos_res.json["content"].lower()
 
+
+def test_verify_answer_handles_date_leading_zeros_and_keeps_clean_content():
+    from app.chat_verifier import verify_answer
+
+    content, verified = verify_answer(
+        "Periode 1-30 November 2026 di Buku Pribadi: Rp 0.",
+        {"2026-11-01", "2026-11-30", "0"},
+        "Berapa rata-rata belanja bulan ini?",
+    )
+    assert verified is True
+    assert not content.startswith("Ini data yang kutemukan:")
+
+    unverified_content, verified_false = verify_answer(
+        "Total belanja kamu Rp 999.999.",
+        {"0"},
+        "Berapa total belanja?",
+    )
+    assert verified_false is False
+    assert unverified_content == "Total belanja kamu Rp 999.999."
+

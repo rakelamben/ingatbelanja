@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useSession } from "../context/SessionContext";
 import { ApiError } from "../lib/api";
 import { Button, Alert, Icon } from "../components/ui";
@@ -34,7 +34,10 @@ export function AccountPage() {
           {initials}
         </span>
         <div>
-          <strong className="text-xl">{displayName}</strong>
+          <strong className="block text-xl">{displayName}</strong>
+          {session?.user.username && (
+            <small className="text-sm opacity-70">@{session.user.username}</small>
+          )}
         </div>
       </article>
 

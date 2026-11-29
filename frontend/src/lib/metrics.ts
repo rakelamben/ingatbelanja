@@ -13,7 +13,6 @@ export function reportWebVitals(onReport?: (metric: MetricReport) => void) {
     if (onReport) {
       onReport(metric);
     } else if (import.meta.env.DEV) {
-      // eslint-disable-next-line no-console
       console.info(`[Web Vitals] ${metric.name}: ${metric.value.toFixed(2)}ms (${metric.rating})`);
     }
   };

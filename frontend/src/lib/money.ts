@@ -31,3 +31,19 @@ export function formatMinorMoney(
     maximumFractionDigits: minorUnit,
   }).format(amountMinor / 10 ** minorUnit);
 }
+
+export function formatCurrency(
+  amountMinor: number | null,
+  currency: string,
+  fallback = "—",
+) {
+  if (amountMinor == null) return fallback;
+  const minorUnit = currency === "IDR" ? 0 : 2;
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: minorUnit,
+  })
+    .format(amountMinor / 10 ** minorUnit)
+    .replace(/[\u00a0\u202f]/g, "");
+}

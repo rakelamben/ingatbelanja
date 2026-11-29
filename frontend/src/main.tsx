@@ -10,6 +10,7 @@ import {
   useRouteError,
 } from "react-router-dom";
 import "./styles/app.css";
+import "./styles/transitions.css";
 import { AppShell } from "./components/AppShell";
 import { LedgerProvider } from "./context/LedgerContext";
 import { LedgerSelectionProvider, useLedgerSelection } from "./context/LedgerSelectionContext";
@@ -146,6 +147,11 @@ const router = createBrowserRouter([
   {
     id: "root",
     loader: rootLoader,
+    HydrateFallback: () => (
+      <div className="min-h-screen grid place-items-center bg-olive-100 text-sm opacity-75">
+        Memuat aplikasi…
+      </div>
+    ),
     errorElement: <RootError />,
     element: <Root />,
     children: [

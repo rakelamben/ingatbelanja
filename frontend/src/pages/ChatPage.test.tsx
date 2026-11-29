@@ -85,7 +85,7 @@ describe("ChatPage (Sprint D)", () => {
     });
 
     expect(screen.getByText("Total belanja adalah Rp 150.000.")).toBeTruthy();
-    expect(screen.getByText("Terverifikasi dari data aplikasi")).toBeTruthy();
+    expect(screen.queryByText("Terverifikasi dari data aplikasi")).toBeNull();
     expect(api.createChatThread).not.toHaveBeenCalled();
   });
 
@@ -113,11 +113,11 @@ describe("ChatPage (Sprint D)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /baru/i })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Menu percakapan" })).toBeTruthy();
     });
 
-    const newBtn = screen.getByRole("button", { name: /baru/i });
-    fireEvent.click(newBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Menu percakapan" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Percakapan baru" }));
 
     await waitFor(() => {
       expect(api.createChatThread).toHaveBeenCalledTimes(1);
@@ -157,7 +157,7 @@ describe("ChatPage (Sprint D)", () => {
       expect(screen.getByText("Pengeluaran terbesar di kategori Makanan.")).toBeTruthy();
     });
 
-    expect(screen.getByText("Terverifikasi dari data aplikasi")).toBeTruthy();
+    expect(screen.queryByText("Terverifikasi dari data aplikasi")).toBeNull();
   });
 
   it("lists session threads in the selector and switches active thread on change", async () => {

@@ -4,6 +4,7 @@ import { ApiError, api, type Ledger } from "../lib/api";
 import { Alert, Button, Icon, LoadingState } from "../components/ui";
 import { SiSearch } from '@sargamicons/react/line';
 import { SiAddCircle, SiLink } from '@sargamicons/react/fill';
+import { formatCurrency as money } from "../lib/money";
 
 export function TrackersPage() {
   const navigate = useNavigate();
@@ -16,15 +17,6 @@ export function TrackersPage() {
   const [joinCode, setJoinCode] = useState(() => (searchParams.get("join") ?? "").toUpperCase());
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState("");
-
-  const money = (value: number | null, currency: string) => {
-    if (value == null) return "—";
-    return new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: currency === "IDR" ? 0 : 2,
-    }).format(value / (currency === "IDR" ? 1 : 100)).replace(/[\u00a0\u202f]/g, "");
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +98,12 @@ export function TrackersPage() {
                 className="bg-transparent text-lg w-full pl-1 outline-0"
               />
             </div>
+          )}
+
+          {search.trim() && filteredLedgers.length === 0 && (
+            <p className="text-sm opacity-70 text-center py-4">
+              Buku &ldquo;{search.trim()}&rdquo; tidak ditemukan.
+            </p>
           )}
 
           <div className="grid grid-cols-2 gap-3 w-full">
@@ -210,51 +208,6 @@ export function TrackersPage() {
           </form>
         </div>
       )}
-
-      {/* <div className="tracker-forms">
-        <form className="compact-form" onSubmit={create}>
-          <h2>Buat pelacak baru</h2>
-          <Field
-            id="tracker-create-name"
-            label="Nama pelacak"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Contoh: Rumah, Liburan, Kantor"
-            help="Nama kelompok atau tujuan pelacakan."
-          />
-          <SelectField
-            id="tracker-create-currency"
-            label="Mata uang"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value)}
-          >
-            <option value="IDR">IDR (Rupiah)</option>
-            <option value="USD">USD (Dolar AS)</option>
-            <option value="SGD">SGD (Dolar Singapura)</option>
-          </SelectField>
-          <Button type="submit" variant="primary" loading={creating}>
-            Buat pelacak
-          </Button>
-        </form>
-
-        <form className="compact-form" onSubmit={join}>
-          <h2>Gabung dengan kode</h2>
-          <Field
-            id="tracker-join-code"
-            label="Kode undangan"
-            required
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={16}
-            placeholder="Contoh: ABCD1234EFGH"
-            help="Masukkan 16 digit kode dari pemilik buku."
-          />
-          <Button type="submit" variant="secondary" loading={joining}>
-            Gabung ke pelacak
-          </Button>
-        </form>
-      </div> */}
     </section>
   );
 }

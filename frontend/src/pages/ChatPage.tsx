@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type Ledger } from "../lib/api";
 import { useSession } from "../context/SessionContext";
-import { Button, Alert, LiveRegion, Icon, LoadingState } from "../components/ui";
+import { Button, Alert, LiveRegion, LoadingState } from "../components/ui";
 import { SiMoreVert } from '@sargamicons/react/fill';
 import { SiDownRight } from '@sargamicons/react/fill';
 import { SiLibraryBooks } from '@sargamicons/react/line';
 import { DropdownMenu } from "../components/DropdownMenu";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { ChatMessageContent } from "../components/ChatMessageContent";
 
 const WATCHED_LEDGERS_KEY = "ib_chat_watched_ledgers";
 
@@ -53,6 +55,7 @@ export function ChatPage() {
   const [watchedLedgerIds, setWatchedLedgerIds] = useState<string[]>([]);
   const [draftWatchedIds, setDraftWatchedIds] = useState<string[]>([]);
   const [ledgerModalOpen, setLedgerModalOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Load ledgers for watched-ledger filter modal
   useEffect(() => {
@@ -195,12 +198,13 @@ export function ChatPage() {
 
   const handleDeleteThread = async () => {
     if (!thread) return;
-    if (!window.confirm("Hapus percakapan ini? Riwayat pesan tidak bisa dikembalikan.")) return;
 
     try {
       setBusy(true);
       setError("");
       const deletedId = thread.id;
+      await api.deleteChatThread(deletedId);
+      setConfirmDeleteOpen(false);
       const remaining = threads.filter((item) => item.id !== deletedId);
 
       if (remaining.length > 0) {
@@ -316,7 +320,7 @@ export function ChatPage() {
             { label: "Percakapan baru", onSelect: handleNewThread },
             {
               label: "Hapus percakapan ini",
-              onSelect: handleDeleteThread,
+              onSelect: () => setConfirmDeleteOpen(true),
               danger: true,
               disabled: !thread,
             },
@@ -344,46 +348,56 @@ export function ChatPage() {
       {/* Suggested Quick Prompts */}
 
 
-      <div className="flex-1 space-y-4 min-h-0 overflow-y-auto px-4 py-4" role="log" aria-label="Riwayat percakapan AI">
+      <div className="flex-1 flex flex-col gap-3 min-h-0 overflow-y-auto px-4 py-4" role="log" aria-label="Riwayat percakapan AI">
         {initialLoading ? (
           <LoadingState label="Memuat riwayat percakapan…" />
         ) : messages.length === 0 ? (
-          <p className="text-center my-auto px-8">
+          <p className="text-center my-auto px-8 text-sm opacity-75">
             Mulai percakapan dengan AI. Tanyakan rincian atau perbandingan dari data pengeluaranmu.
           </p>
         ) : (
           messages.map((message, index) => (
             <article
-              className={`chat-bubble ${message.role} gap-6`}
+              className={
+                message.role === "user"
+                  ? "self-end max-w-[85%] rounded-2xl rounded-br-sm bg-(--color-accent) text-white px-4 py-2.5 shadow-xs"
+                  : "self-start max-w-[92%] rounded-2xl rounded-bl-sm bg-white px-4 py-3 shadow-xs border border-black/5"
+              }
               key={`${message.role}-${index}`}
             >
-              <p>{message.content}</p>
+              <ChatMessageContent content={message.content} />
 
-              {message.role === "assistant" && message.verified && (
-                <div className="mt-2">
-                  <span className="status-badge status-confirmed">
-                    <Icon name="check" size={12} />
-                    <span>Terverifikasi dari data aplikasi</span>
-                  </span>
-                </div>
+              {message.role === "assistant" && message.verified === false && (
+                <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1">
+                  Periksa kembali angka di atas terhadap catatan belanjamu.
+                </p>
               )}
 
               {message.blocks?.map((block) => (
-                <div key={block.title} className="table-responsive mt-3">
-                  <table>
-                    <caption>{block.title}</caption>
-                    <thead>
+                <div
+                  key={block.title}
+                  className="overflow-x-auto rounded-lg border border-black/10 mt-3"
+                >
+                  <table className="w-full text-left border-collapse text-xs">
+                    <caption className="text-left px-3 py-2 font-semibold bg-olive-100/70 border-b border-black/5">
+                      {block.title}
+                    </caption>
+                    <thead className="bg-olive-100">
                       <tr>
                         {block.columns.map((column) => (
-                          <th key={column}>{column}</th>
+                          <th key={column} className="px-3 py-2 font-semibold whitespace-nowrap">
+                            {column}
+                          </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-black/5">
                       {block.rows.map((row, rowIndex) => (
                         <tr key={rowIndex}>
                           {row.map((cell, cellIndex) => (
-                            <td key={cellIndex}>{cell}</td>
+                            <td key={cellIndex} className="px-3 py-2 whitespace-nowrap">
+                              {cell}
+                            </td>
                           ))}
                         </tr>
                       ))}
@@ -395,8 +409,8 @@ export function ChatPage() {
           ))
         )}
         {busy && (
-          <article className="chat-bubble assistant">
-            <span className="button-loading-content">
+          <article className="self-start rounded-2xl rounded-bl-sm bg-white px-4 py-3 shadow-xs border border-black/5 text-sm">
+            <span className="inline-flex items-center gap-2 opacity-75">
               <span className="spinner" aria-hidden="true" />
               <span>AI sedang berpikir…</span>
             </span>
@@ -462,6 +476,17 @@ export function ChatPage() {
           </button>
         </form>
       </div>
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Hapus Percakapan"
+        description="Hapus percakapan ini? Riwayat pesan tidak bisa dikembalikan."
+        confirmLabel="Hapus"
+        danger
+        busy={busy}
+        onConfirm={() => void handleDeleteThread()}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
 
       {ledgerModalOpen && (
         <div

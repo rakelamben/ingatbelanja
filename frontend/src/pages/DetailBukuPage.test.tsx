@@ -237,6 +237,7 @@ describe("book details navigation", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Hapus Limit" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hapus" }));
 
     await waitFor(() => {
       expect(api.deleteBudget).toHaveBeenCalledWith("ledger-trip", "CUSTOM");
@@ -284,11 +285,20 @@ describe("book details navigation", () => {
     vi.mocked(api.ledger).mockResolvedValueOnce({
       ...book,
       role: "member",
-      members: [],
+      members: [
+        { id: "user-owner", username: "budi", display_name: "Budi", role: "owner" },
+        { id: "user-1", username: "dewa", display_name: "Dewa", role: "member" },
+        { id: "user-2", username: "siti", display_name: "Siti", role: "member" },
+      ],
     });
     renderBookRoutes();
     fireEvent.click(await screen.findByRole("link", { name: /liburan/i }));
     expect(await screen.findByText("Pengeluaran")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undang teman" })).toBeNull();
+    expect(screen.getByText("Pemilik Buku")).toBeTruthy();
+    expect(screen.getAllByText("Budi")).toHaveLength(1);
+    expect(screen.getByText("Teman Terlibat")).toBeTruthy();
+    expect(screen.getByText("Kamu")).toBeTruthy();
+    expect(screen.getByText("Siti")).toBeTruthy();
   });
 });

@@ -10,7 +10,7 @@ import {
 import { useLedger } from "../context/LedgerContext";
 import { ledgerPath, resolveExpenseCompleteTarget } from "../lib/routes";
 import { ExpenseEditor } from "../components/ExpenseEditor";
-import { Alert, Button, EmptyState, Icon, LoadingState } from "../components/ui";
+import { Alert, Button, EmptyState, LoadingState } from "../components/ui";
 
 const localDate = () => {
   const now = new Date();
@@ -26,7 +26,7 @@ const newItem = (): ReceiptItem => ({
 });
 
 export function ManualPage() {
-  const { ledger, permissions } = useLedger();
+  const { ledger, loading: ledgerLoading, permissions } = useLedger();
   const navigate = useNavigate();
   const location = useLocation();
   const [merchantName, setMerchantName] = useState("");
@@ -142,11 +142,9 @@ export function ManualPage() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  const handleBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (isDirty && typeof window !== "undefined" && !window.confirm("Perubahan belum disimpan. Yakin ingin kembali?")) {
-      e.preventDefault();
-    }
-  };
+  if (ledgerLoading) {
+    return <LoadingState label="Memuat buku…" />;
+  }
 
   if (!ledger) {
     return (

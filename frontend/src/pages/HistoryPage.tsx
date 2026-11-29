@@ -12,15 +12,10 @@ import {
   Button,
 } from "../components/ui";
 import { RecentExpenses } from "../components/RecentExpenses";
+import { formatCurrency } from "../lib/money";
 
 const money = (amount: number | null, currency: string) =>
-  amount == null
-    ? "Belum ada total"
-    : new Intl.NumberFormat("id-ID", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: currency === "IDR" ? 0 : 2,
-    }).format(amount / (currency === "IDR" ? 1 : 100));
+  formatCurrency(amount, currency, "Belum ada total");
 
 export function HistoryPage() {
   const { ledger, loading: ledgerLoading, error: ledgerError } = useLedger();
@@ -79,7 +74,7 @@ export function HistoryPage() {
 
   // Load receipts with cancellation for in-flight stale requests
   useEffect(() => {
-    if (!ledger) return;
+    if (!ledger || activeGroup !== "merchant") return;
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -104,7 +99,7 @@ export function HistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [ledger, debouncedQuery, reloadTrigger]);
+  }, [ledger, debouncedQuery, reloadTrigger, activeGroup]);
 
 
   const handleLoadMore = () => {
@@ -122,7 +117,7 @@ export function HistoryPage() {
   
   ///load by item
   useEffect(() => {
-    if (!ledger?.id) return;
+    if (!ledger?.id || activeGroup !== "items") return;
 
     let cancelled = false;
     itemsLoadingMoreRef.current = false;
@@ -154,7 +149,7 @@ export function HistoryPage() {
     return () => {
       cancelled = true;
     };
-  }, [itemsReloadTrigger, ledger?.id, debouncedQuery]);
+  }, [itemsReloadTrigger, ledger?.id, debouncedQuery, activeGroup]);
 
   const loadNextItems = useCallback(async () => {
     if (!ledger?.id || !nextCursor || itemsLoadingMoreRef.current) return;
@@ -164,7 +159,7 @@ export function HistoryPage() {
     setItemsLoadingMore(true);
     setItemsError("");
     try {
-      const data = await api.recentExpenseItems(requestedLedgerId, 20, nextCursor);
+      const data = await api.recentExpenseItems(requestedLedgerId, 20, nextCursor, debouncedQuery);
       if (activeLedgerIdRef.current !== requestedLedgerId) return;
       setExpenseItems((current) => {
         const existingIds = new Set(current.map((item) => item.id));
@@ -185,7 +180,7 @@ export function HistoryPage() {
         setItemsLoadingMore(false);
       }
     }
-  }, [ledger?.id, nextCursor]);
+  }, [ledger?.id, nextCursor, debouncedQuery]);
 
   const retryItems = useCallback(() => {
     if (nextCursor) {

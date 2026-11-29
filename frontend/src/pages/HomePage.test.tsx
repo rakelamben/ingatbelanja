@@ -131,7 +131,7 @@ describe("HomePage", () => {
 
     const itemLink = await screen.findByRole("link", { name: /makanan/i });
     expect(itemLink.getAttribute("href")).toBe(
-      "/app/ledger/ledger-home/receipts/receipt-new?item=item-new",
+      "/app/ledger/ledger-home/receipts/receipt-new/detail",
     );
     expect(itemLink.className).toContain("gap-4");
     expect(itemLink.querySelectorAll("svg")).toHaveLength(3);

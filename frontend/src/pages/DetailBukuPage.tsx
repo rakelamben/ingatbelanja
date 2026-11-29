@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ApiError, api, type Ledger, type RecentExpenseItem, type User } from "../lib/api";
+import { ApiError, api, type Ledger, type LedgerMember, type RecentExpenseItem } from "../lib/api";
 import { Alert, EmptyState, LoadingState } from "../components/ui";
 import { ledgerPath, scanReturnState } from "../lib/routes";
 import { useSession } from "../context/SessionContext";
@@ -8,19 +8,11 @@ import { SiAddCircle, SiLink, SiWalletDetailed } from "@sargamicons/react/fill";
 import { RecentExpenses } from "../components/RecentExpenses";
 import { BudgetCard, type BudgetCardStatus } from "../components/BudgetCard";
 import { InviteFriendsModal } from "../components/InviteFriendsModal";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { formatCurrency } from "../lib/money";
 
 
-type LedgerDetail = Ledger & { members: User[] };
-
-function formatMoney(amount: number | null, currency: string) {
-    if (amount == null) return "—";
-    const minorUnit = currency === "IDR" ? 0 : 2;
-    return new Intl.NumberFormat("id-ID", {
-        style: "currency",
-        currency,
-        maximumFractionDigits: minorUnit,
-    }).format(amount / 10 ** minorUnit);
-}
+type LedgerDetail = Ledger & { members: LedgerMember[] };
 
 export function DetailBukuPage() {
     const location = useLocation();
@@ -32,6 +24,7 @@ export function DetailBukuPage() {
     const [budgetStatus, setBudgetStatus] = useState<BudgetCardStatus | null>(null);
     const [budgetDeleting, setBudgetDeleting] = useState(false);
     const [budgetError, setBudgetError] = useState("");
+    const [confirmDeleteBudgetOpen, setConfirmDeleteBudgetOpen] = useState(false);
     const [inviteModalOpen, setInviteModalOpen] = useState(false);
     const [items, setItems] = useState<RecentExpenseItem[]>([]);
     const [itemsLoading, setItemsLoading] = useState(true);
@@ -188,9 +181,10 @@ export function DetailBukuPage() {
         );
     }
 
-    const otherMembers = ledger.members.filter(
-        (member) => member.id !== session?.user.id,
-    );
+    const ownerMember = ledger.members.find((member) => member.role === "owner");
+    const nonOwnerMembers = ledger.members.filter((member) => member.role !== "owner");
+    const showOwnerCard = ledger.type === "tracker" && ledger.role !== "owner" && Boolean(ownerMember);
+    const showMembersCard = ledger.type === "tracker" && nonOwnerMembers.length > 0;
     const hasActiveBudget = ledger.type === "tracker" && budgetStatus != null;
     const canInvite = ledger.type === "tracker" && ledger.role === "owner";
     const showCreateBudget = ledger.type === "tracker" && !hasActiveBudget;
@@ -200,17 +194,12 @@ export function DetailBukuPage() {
 
     const handleDeleteBudget = async () => {
         if (!budgetStatus || budgetDeleting) return;
-        if (
-            typeof window !== "undefined" &&
-            !window.confirm("Apakah kamu yakin ingin menghapus limit anggaran ini?")
-        ) {
-            return;
-        }
         setBudgetDeleting(true);
         setBudgetError("");
         try {
             await api.deleteBudget(ledger.id, budgetStatus.period);
             setBudgetStatus(null);
+            setConfirmDeleteBudgetOpen(false);
         } catch (cause) {
             setBudgetError(
                 cause instanceof ApiError
@@ -227,7 +216,7 @@ export function DetailBukuPage() {
             <div className="flex flex-col mb-5 items-center mx-auto w-fit">
                 <p className="text-5xl mb-4">🧾</p>
                 <h1 className="text-xl font-bold capitalize">{ledger.name}</h1>
-                <h1 className="text-3xl font-bold">{formatMoney(ledger.sum_spend, ledger.currency)}</h1>
+                <h1 className="text-3xl font-bold">{formatCurrency(ledger.sum_spend, ledger.currency)}</h1>
             </div>
 
             <div className={`w-full my-3 grid gap-4 ${gridColsClass}`}>
@@ -281,27 +270,40 @@ export function DetailBukuPage() {
                     status={budgetStatus}
                     canManage={ledger.role === "owner"}
                     deleting={budgetDeleting}
-                    onDelete={handleDeleteBudget}
+                    onDelete={() => setConfirmDeleteBudgetOpen(true)}
                 />
             )}
 
-            {otherMembers.length > 0 && (
+            {showOwnerCard && ownerMember && (
+                <div className="flex flex-col bg-white divide-y divide-gray-100 rounded-lg overflow-hidden mt-6">
+                    <p className="px-5 py-3 font-bold">Pemilik Buku</p>
+                    <div className="flex bg-olive-200 flex-row gap-4 items-center px-5 py-3">
+                        <strong>{ownerMember.display_name || ownerMember.username}</strong>
+                        <small>@{ownerMember.username}</small>
+                    </div>
+                </div>
+            )}
+
+            {showMembersCard && (
                 <ul className="flex flex-col bg-white divide-y divide-gray-100 rounded-lg overflow-hidden mt-6">
                     <p className="px-5 py-3 font-bold">Teman Terlibat</p>
-                    {otherMembers.map((member) => (
-                        <li className="flex bg-olive-200 flex-row gap-4 items-center px-5 py-3" key={member.id}>
-                            <strong>{member.display_name || member.username}</strong>
-                            <small>@{member.username}</small>
-                        </li>
-                    ))}
+                    {nonOwnerMembers.map((member) => {
+                        const isSelf = member.id === session?.user.id;
+                        return (
+                            <li className="flex bg-olive-200 flex-row gap-4 items-center px-5 py-3" key={member.id}>
+                                <strong>{isSelf ? "Kamu" : member.display_name || member.username}</strong>
+                                <small>@{member.username}</small>
+                            </li>
+                        );
+                    })}
                 </ul>
-            ) }
+            )}
 
             <RecentExpenses
                 ledgerId={ledger.id}
                 items={items}
                 loading={itemsLoading}
-                formatAmount={formatMoney}
+                formatAmount={formatCurrency}
                 error={itemsError}
                 onRetry={retryItems}
                 groupByMonth
@@ -309,6 +311,17 @@ export function DetailBukuPage() {
                 hasMore={Boolean(nextCursor)}
                 loadingMore={itemsLoadingMore}
                 onLoadMore={loadNextItems}
+            />
+
+            <ConfirmModal
+                open={confirmDeleteBudgetOpen}
+                title="Hapus Target Anggaran"
+                description="Apakah kamu yakin ingin menghapus limit anggaran ini?"
+                confirmLabel="Hapus"
+                danger
+                busy={budgetDeleting}
+                onConfirm={() => void handleDeleteBudget()}
+                onCancel={() => setConfirmDeleteBudgetOpen(false)}
             />
 
             {inviteModalOpen && (

@@ -12,7 +12,7 @@ import {
   SiAirplaneAlt,
 } from "@sargamicons/react/fill";
 import { ErrorState, LoadingState } from "./ui";
-import { receiptReviewPath, receiptDetailPath } from "../lib/routes";
+import { receiptDetailPath } from "../lib/routes";
 import type { RecentExpenseItem } from "../lib/api";
 
 const categoryIcons: Record<string, [typeof SiGrid, string]> = {
