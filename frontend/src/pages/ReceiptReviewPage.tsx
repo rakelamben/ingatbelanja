@@ -9,14 +9,15 @@ import {
   type ReceiptItem,
 } from "../lib/api";
 import { useLedger } from "../context/LedgerContext";
+import { useToast } from "../context/ToastContext";
 import { ledgerPath, resolveExpenseCompleteTarget, scanReturnState } from "../lib/routes";
 import { ExpenseEditor } from "../components/ExpenseEditor";
+import { FormSkeleton } from "../components/FormSkeleton";
 import { suggestReceiptCategoryId } from "../lib/receiptCategorySuggestion";
 import {
   Button,
   Alert,
   EmptyState,
-  LoadingState,
   Icon,
 } from "../components/ui";
 
@@ -51,6 +52,7 @@ export function ReceiptReviewPage() {
   const location = useLocation();
   const { ledgerId, receiptId } = useParams<{ ledgerId: string; receiptId: string }>();
   const { ledger, permissions } = useLedger();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const selectedItemId = searchParams.get("item");
@@ -306,6 +308,10 @@ export function ReceiptReviewPage() {
       }
 
       await api.confirmReceipt(receiptId);
+      showToast({
+        message: "Pengeluaran berhasil dikonfirmasi.",
+        tone: "success",
+      });
       navigate(resolveExpenseCompleteTarget(location.state, ledgerPath(ledgerId, "history")), {
         replace: true,
       });
@@ -337,13 +343,31 @@ export function ReceiptReviewPage() {
     }
   };
 
-  // Delete Receipt
+  // Delete Receipt (soft-delete + Undo snackbar)
   const handleDelete = async () => {
     if (!receiptId || !ledgerId) return;
-    if (!window.confirm("Apakah kamu yakin ingin menghapus catatan pengeluaran ini?")) return;
 
     try {
       await api.deleteReceipt(receiptId);
+      showToast({
+        message: "Pengeluaran dihapus.",
+        durationMs: 6000,
+        actionLabel: "Urungkan",
+        onAction: async () => {
+          try {
+            await api.restoreReceipt(receiptId);
+            showToast({
+              message: "Pengeluaran berhasil dipulihkan.",
+              tone: "success",
+            });
+          } catch {
+            showToast({
+              message: "Gagal memulihkan pengeluaran.",
+              tone: "error",
+            });
+          }
+        },
+      });
       navigate(resolveExpenseCompleteTarget(location.state, ledgerPath(ledgerId, "history")), {
         replace: true,
       });
@@ -353,7 +377,7 @@ export function ReceiptReviewPage() {
   };
 
   if (loading) {
-    return <LoadingState label="Memuat rincian dan foto struk…" />;
+    return <FormSkeleton label="Memuat rincian dan foto struk…" />;
   }
 
   if (error && !receipt) {
@@ -495,6 +519,13 @@ export function ReceiptReviewPage() {
             onAddItem={handleAddItem}
             onUpdateItem={handleUpdateItem}
             onRemoveItem={handleRemoveItem}
+            onRestoreItem={(index, restored) =>
+              setItems((previous) => {
+                const next = [...previous];
+                next.splice(Math.min(index, next.length), 0, restored);
+                return next;
+              })
+            }
             categories={categories}
             currencies={currencies}
             ledgerCurrency={ledger?.currency || "IDR"}
@@ -507,12 +538,12 @@ export function ReceiptReviewPage() {
           />
 
           {/* Action Bar */}
-          <div className="review-actions-bar">
+          <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 bg-olive-100/95 backdrop-blur-xs border-t border-black/10 flex flex-row flex-wrap items-center gap-2 mt-4">
             <Button
               type="submit"
               variant="primary"
               loading={confirming}
-              className="confirm-btn"
+              className="flex-1 active:scale-[0.98] transition-transform duration-100"
             >
               <Icon name="check" size={18} />
               <span>Konfirmasi & Simpan</span>
@@ -520,18 +551,21 @@ export function ReceiptReviewPage() {
 
             {isDirty && (
               <Button
+                type="button"
                 variant="secondary"
                 onClick={saveChanges}
                 loading={saving}
+                className="active:scale-[0.98] transition-transform duration-100"
               >
                 Simpan Draft
               </Button>
             )}
 
             <Button
+              type="button"
               variant="danger"
               onClick={handleDelete}
-              className="ml-auto"
+              className="active:scale-[0.98] transition-transform duration-100"
             >
               Hapus Transaksi
             </Button>

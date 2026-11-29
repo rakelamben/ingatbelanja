@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   api,
   ApiError,
@@ -9,13 +9,18 @@ import {
   type ReceiptItem,
 } from "../lib/api";
 import { useLedger } from "../context/LedgerContext";
+import { useToast } from "../context/ToastContext";
 import { ledgerPath } from "../lib/routes";
 import { ExpenseEditor } from "../components/ExpenseEditor";
-import { Alert, Button, EmptyState, Icon, LoadingState, StatusBadge } from "../components/ui";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { FormSkeleton } from "../components/FormSkeleton";
+import { Alert, Button, EmptyState, Icon, StatusBadge } from "../components/ui";
 
 export function HistoryExpenseDetailPage() {
   const { ledgerId, receiptId } = useParams<{ ledgerId: string; receiptId: string }>();
+  const navigate = useNavigate();
   const { ledger, permissions } = useLedger();
+  const { showToast } = useToast();
   const [receipt, setReceipt] = useState<ReceiptDetail | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
@@ -30,7 +35,8 @@ export function HistoryExpenseDetailPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [confirmCancelEditOpen, setConfirmCancelEditOpen] = useState(false);
 
   const populateForm = useCallback((data: ReceiptDetail) => {
     setMerchantName(data.merchant_name || "");
@@ -76,11 +82,27 @@ export function HistoryExpenseDetailPage() {
     };
   }, [ledgerId, populateForm, receiptId]);
 
-  useEffect(() => {
-    if (!toastMessage) return;
-    const timeout = window.setTimeout(() => setToastMessage(""), 3000);
-    return () => window.clearTimeout(timeout);
-  }, [toastMessage]);
+  const isDirty = (() => {
+    if (!receipt || !editing) return false;
+    if ((receipt.merchant_name || "") !== merchantName.trim()) return true;
+    if ((receipt.purchased_on || "") !== purchasedOn) return true;
+    if ((receipt.currency || "IDR") !== currency) return true;
+    if (receipt.total_minor !== totalMinor) return true;
+    if ((receipt.note || "") !== note.trim()) return true;
+    if ((receipt.fx_rate || "") !== fxRate.trim()) return true;
+    if (receipt.items.length !== items.length) return true;
+    for (let i = 0; i < items.length; i++) {
+      const orig = receipt.items[i];
+      const cur = items[i];
+      if (!orig) return true;
+      if (orig.name !== cur.name) return true;
+      if (orig.amount_minor !== cur.amount_minor) return true;
+      if ((orig.unit_price_minor ?? null) !== (cur.unit_price_minor ?? null)) return true;
+      if (orig.category_id !== cur.category_id) return true;
+      if (orig.qty_milli !== cur.qty_milli) return true;
+    }
+    return false;
+  })();
 
   const updateItem = (index: number, patch: Partial<ReceiptItem>) => {
     setItems((current) =>
@@ -124,7 +146,10 @@ export function HistoryExpenseDetailPage() {
       setReceipt(updated);
       populateForm(updated);
       setEditing(false);
-      setToastMessage("Pengeluaran berhasil diperbarui.");
+      showToast({
+        message: "Pengeluaran berhasil diperbarui.",
+        tone: "success",
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Gagal menyimpan perubahan pengeluaran.");
     } finally {
@@ -132,14 +157,56 @@ export function HistoryExpenseDetailPage() {
     }
   };
 
-  const cancelEditing = () => {
+  const applyCancelEditing = () => {
     if (receipt) populateForm(receipt);
     setEditing(false);
     setError("");
-    setToastMessage("");
+    setConfirmCancelEditOpen(false);
   };
 
-  if (loading) return <LoadingState label="Memuat detail pengeluaran…" />;
+  const cancelEditing = () => {
+    if (isDirty) {
+      setConfirmCancelEditOpen(true);
+      return;
+    }
+    applyCancelEditing();
+  };
+
+  const handleDelete = async () => {
+    if (!receiptId || deleting) return;
+    setDeleting(true);
+    setError("");
+    const targetHistoryPath = ledger ? ledgerPath(ledger.id, "history") : "/home";
+    try {
+      await api.deleteReceipt(receiptId);
+      showToast({
+        message: "Pengeluaran dihapus.",
+        durationMs: 6000,
+        actionLabel: "Urungkan",
+        onAction: async () => {
+          try {
+            await api.restoreReceipt(receiptId);
+            showToast({
+              message: "Pengeluaran berhasil dipulihkan.",
+              tone: "success",
+            });
+          } catch {
+            showToast({
+              message: "Gagal memulihkan pengeluaran.",
+              tone: "error",
+            });
+          }
+        },
+      });
+      navigate(targetHistoryPath, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Gagal menghapus pengeluaran.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (loading) return <FormSkeleton label="Memuat detail pengeluaran…" />;
 
   const historyPath = ledger ? ledgerPath(ledger.id, "history") : "/app";
   if (!receipt) {
@@ -162,22 +229,36 @@ export function HistoryExpenseDetailPage() {
     currencies.find((item) => item.code === ledger?.currency)?.minor_unit ?? 0;
 
   return (
-    <section className="receipt-review-page pb-6">
+    <section className="receipt-review-page pb-24">
 
-      <div className="flex flex-row mb-4 intems-center justify-between">
+      <div className="flex flex-row mb-4 items-center justify-between gap-2">
         <StatusBadge status={receipt.status} />
         {permissions.canWrite && !editing && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setError("");
-              setToastMessage("");
-              setEditing(true);
-            }}
-          >
-            <Icon name="pencil" size={16} />
-            <span>Edit</span>
-          </Button>
+          <div className="flex flex-row items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={deleting}
+              className="active:scale-[0.98] transition-transform duration-100"
+              onClick={() => {
+                setError("");
+                setEditing(true);
+              }}
+            >
+              <Icon name="pencil" size={16} />
+              <span>Edit</span>
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={deleting}
+              disabled={deleting}
+              className="active:scale-[0.98] transition-transform duration-100"
+              onClick={() => void handleDelete()}
+            >
+              Hapus
+            </Button>
+          </div>
         )}
       </div>
 
@@ -224,6 +305,13 @@ export function HistoryExpenseDetailPage() {
           onRemoveItem={(index) =>
             setItems((current) => current.filter((_, currentIndex) => currentIndex !== index))
           }
+          onRestoreItem={(index, restored) =>
+            setItems((current) => {
+              const next = [...current];
+              next.splice(Math.min(index, next.length), 0, restored);
+              return next;
+            })
+          }
           categories={categories}
           currencies={currencies}
           ledgerCurrency={ledger?.currency || "IDR"}
@@ -236,23 +324,39 @@ export function HistoryExpenseDetailPage() {
         />
 
         {editing && (
-          <div className="review-actions-bar">
-            <Button type="submit" variant="primary" loading={saving}>
+          <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 bg-olive-100/95 backdrop-blur-xs border-t border-black/10 flex flex-row gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              className="flex-1 active:scale-[0.98] transition-transform duration-100"
+              onClick={cancelEditing}
+            >
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={saving}
+              className="flex-2 active:scale-[0.98] transition-transform duration-100"
+            >
               <Icon name="check" size={18} />
               <span>Simpan</span>
-            </Button>
-            <Button variant="secondary" disabled={saving} onClick={cancelEditing}>
-              Batal
             </Button>
           </div>
         )}
       </form>
 
-      {toastMessage && (
-        <div className="expense-detail-toast" role="status" aria-live="polite">
-          {toastMessage}
-        </div>
-      )}
+      <ConfirmModal
+        open={confirmCancelEditOpen}
+        title="Batalkan perubahan?"
+        description="Perubahan yang kamu edit belum disimpan dan akan dikembalikan seperti semula."
+        confirmLabel="Ya, batalkan"
+        cancelLabel="Lanjut mengedit"
+        danger
+        onConfirm={applyCancelEditing}
+        onCancel={() => setConfirmCancelEditOpen(false)}
+      />
     </section>
   );
 }

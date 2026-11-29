@@ -11,6 +11,9 @@ import { useLedger } from "../context/LedgerContext";
 import { ledgerPath, resolveExpenseCompleteTarget } from "../lib/routes";
 import { ExpenseEditor } from "../components/ExpenseEditor";
 import { Alert, Button, EmptyState, LoadingState } from "../components/ui";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { FormSkeleton } from "../components/FormSkeleton";
+import { useToast } from "../context/ToastContext";
 
 const localDate = () => {
   const now = new Date();
@@ -27,6 +30,7 @@ const newItem = (): ReceiptItem => ({
 
 export function ManualPage() {
   const { ledger, loading: ledgerLoading, permissions } = useLedger();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [merchantName, setMerchantName] = useState("");
@@ -41,6 +45,7 @@ export function ManualPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
   useEffect(() => {
     if (!ledger) return;
@@ -116,6 +121,10 @@ export function ManualPage() {
           category_id: item.category_id ?? null,
         })),
       });
+      showToast({
+        message: "Pengeluaran berhasil disimpan.",
+        tone: "success",
+      });
       navigate(resolveExpenseCompleteTarget(location.state, ledgerPath(ledger.id, "history")), {
         replace: true,
       });
@@ -162,10 +171,16 @@ export function ManualPage() {
     );
   }
 
-  if (loading) return <LoadingState label="Memuat form pengeluaran…" />;
+  if (loading) return <FormSkeleton label="Memuat form pengeluaran…" />;
 
   const ledgerMinorUnit =
     currencies.find((item) => item.code === ledger.currency)?.minor_unit ?? 0;
+
+  const leavePage = () => {
+    navigate(resolveExpenseCompleteTarget(location.state, ledgerPath(ledger.id, "history")), {
+      replace: true,
+    });
+  };
 
   return (
     <section className="manual-page">
@@ -176,7 +191,7 @@ export function ManualPage() {
         </Alert>
       )}
 
-      <form className="flex flex-col gap-3  pb-8" onSubmit={submit}>
+      <form className="flex flex-col gap-3 pb-24" onSubmit={submit}>
         <ExpenseEditor
           merchantName={merchantName}
           onMerchantNameChange={setMerchantName}
@@ -196,6 +211,13 @@ export function ManualPage() {
           onRemoveItem={(index) =>
             setItems((previous) => previous.filter((_, currentIndex) => currentIndex !== index))
           }
+          onRestoreItem={(index, restored) =>
+            setItems((previous) => {
+              const next = [...previous];
+              next.splice(Math.min(index, next.length), 0, restored);
+              return next;
+            })
+          }
           categories={categories}
           currencies={currencies}
           ledgerCurrency={ledger.currency}
@@ -204,23 +226,47 @@ export function ManualPage() {
           onCreateCategory={createCategory}
           fxRateRequired={false}
         />
-        <Button type="submit" variant="primary" loading={busy} disabled={busy}>
-          Simpan pengeluaran
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          loading={busy}
-          disabled={busy}
-          onClick={() =>
-            navigate(resolveExpenseCompleteTarget(location.state, ledgerPath(ledger.id, "history")), {
-              replace: true,
-            })
-          }
-        >
-          Batal
-        </Button>
+        <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 bg-olive-100/95 backdrop-blur-xs border-t border-black/10 flex flex-row gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            className="flex-1 active:scale-[0.98] transition-transform duration-100"
+            onClick={() => {
+              if (isDirty) {
+                setConfirmCancelOpen(true);
+              } else {
+                leavePage();
+              }
+            }}
+          >
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={busy}
+            className="flex-2 active:scale-[0.98] transition-transform duration-100"
+          >
+            Simpan pengeluaran
+          </Button>
+        </div>
       </form>
+
+      <ConfirmModal
+        open={confirmCancelOpen}
+        title="Batalkan input?"
+        description="Perubahan yang sudah kamu tulis belum disimpan dan akan hilang."
+        confirmLabel="Ya, batalkan"
+        cancelLabel="Lanjut mengisi"
+        danger
+        onConfirm={() => {
+          setConfirmCancelOpen(false);
+          leavePage();
+        }}
+        onCancel={() => setConfirmCancelOpen(false)}
+      />
     </section>
   );
 }

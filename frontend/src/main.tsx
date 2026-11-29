@@ -15,6 +15,7 @@ import { AppShell } from "./components/AppShell";
 import { LedgerProvider } from "./context/LedgerContext";
 import { LedgerSelectionProvider, useLedgerSelection } from "./context/LedgerSelectionContext";
 import { SessionProvider, useSession } from "./context/SessionContext";
+import { ToastProvider } from "./context/ToastContext";
 import { api, type Session } from "./lib/api";
 import { AuthPage } from "./pages/AuthPage";
 import { HomePage } from "./pages/HomePage";
@@ -72,7 +73,9 @@ function RootError() {
 function Root() {
   return (
     <SessionProvider initialSession={router.state.loaderData?.root ?? null}>
-      <RouterOutlet />
+      <ToastProvider>
+        <RouterOutlet />
+      </ToastProvider>
     </SessionProvider>
   );
 }

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HistoryExpenseDetailPage } from "./HistoryExpenseDetailPage";
 import { api, type ReceiptDetail } from "../lib/api";
 import { LedgerProvider } from "../context/LedgerContext";
+import { ToastProvider } from "../context/ToastContext";
 
 vi.mock("../lib/api", async () => {
   const actual = await vi.importActual("../lib/api");
@@ -17,6 +18,8 @@ vi.mock("../lib/api", async () => {
       currencies: vi.fn(),
       patchReceipt: vi.fn(),
       createCategory: vi.fn(),
+      deleteReceipt: vi.fn(),
+      restoreReceipt: vi.fn(),
     },
   };
 });
@@ -78,20 +81,23 @@ describe("HistoryExpenseDetailPage", () => {
 
   function renderPage() {
     return render(
-      <MemoryRouter
-        initialEntries={["/app/ledger/ledger-main/receipts/rcpt-1/detail"]}
-      >
-        <Routes>
-          <Route
-            path="/app/ledger/:ledgerId/receipts/:receiptId/detail"
-            element={
-              <LedgerProvider>
-                <HistoryExpenseDetailPage />
-              </LedgerProvider>
-            }
-          />
-        </Routes>
-      </MemoryRouter>,
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/app/ledger/ledger-main/receipts/rcpt-1/detail"]}
+        >
+          <Routes>
+            <Route
+              path="/app/ledger/:ledgerId/receipts/:receiptId/detail"
+              element={
+                <LedgerProvider>
+                  <HistoryExpenseDetailPage />
+                </LedgerProvider>
+              }
+            />
+            <Route path="/app/ledger/:ledgerId/history" element={<p>History page</p>} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
     );
   }
 
@@ -108,6 +114,7 @@ describe("HistoryExpenseDetailPage", () => {
     expect(screen.getByRole("button", { name: "Tambah Item" })).toBeTruthy();
     fireEvent.change(merchantField, { target: { value: "Toko Baru" } });
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ya, batalkan" }));
 
     expect(merchantField.value).toBe("Superindo");
     expect(merchantField.disabled).toBe(true);
@@ -131,7 +138,7 @@ describe("HistoryExpenseDetailPage", () => {
     fireEvent.change(merchantField, { target: { value: "Toko Baru" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    expect((await screen.findByRole("status")).textContent).toBe(
+    expect((await screen.findByRole("status")).textContent).toContain(
       "Pengeluaran berhasil diperbarui.",
     );
     await waitFor(() => {
@@ -143,5 +150,26 @@ describe("HistoryExpenseDetailPage", () => {
       expect.objectContaining({ merchant_name: "Toko Baru" }),
     );
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("soft-deletes an expense and allows restoring it via the Undo snackbar", async () => {
+    vi.mocked(api.deleteReceipt).mockResolvedValue(undefined);
+    vi.mocked(api.restoreReceipt).mockResolvedValue({ id: "rcpt-1", status: "confirmed" });
+
+    renderPage();
+    await screen.findByLabelText("Nama Toko / Merchant");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+    await waitFor(() => {
+      expect(api.deleteReceipt).toHaveBeenCalledWith("rcpt-1");
+    });
+    expect(await screen.findByText("History page")).toBeTruthy();
+    const undoBtn = await screen.findByRole("button", { name: "Urungkan" });
+    fireEvent.click(undoBtn);
+
+    await waitFor(() => {
+      expect(api.restoreReceipt).toHaveBeenCalledWith("rcpt-1");
+    });
   });
 });

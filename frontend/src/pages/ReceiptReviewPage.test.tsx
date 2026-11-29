@@ -171,7 +171,7 @@ describe("ReceiptReviewPage", () => {
       "2026-11-25",
     );
     expect(screen.getByLabelText<HTMLSelectElement>("Kategori").value).toBe("cat-1");
-    expect(screen.getAllByDisplayValue("50000")).toHaveLength(2);
+    expect(screen.getAllByDisplayValue("50.000")).toHaveLength(2);
   });
 
   it("keeps persisted receipt fields and line items authoritative over OCR candidate", async () => {
@@ -253,9 +253,9 @@ describe("ReceiptReviewPage", () => {
     const syncBtn = screen.getByRole("button", { name: /gunakan total rincian/i });
     fireEvent.click(syncBtn);
 
-    // Total input should be updated to 45000
+    // Total input should be updated to 45.000
     const totalInput = screen.getByLabelText(/total transaksi \(idr\)/i);
-    expect((totalInput as HTMLInputElement).value).toBe("45000");
+    expect((totalInput as HTMLInputElement).value).toBe("45.000");
   });
 
   it("calls confirmReceipt when confirming receipt", async () => {
