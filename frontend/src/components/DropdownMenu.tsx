@@ -19,9 +19,16 @@ type DropdownMenuProps = {
   trigger: ReactNode; // isi tombol (ikon)
   items: DropdownMenuItem[];
   disabled?: boolean;
+  align?: "left" | "right";
 };
 
-export function DropdownMenu({ label, trigger, items, disabled }: DropdownMenuProps) {
+export function DropdownMenu({
+  label,
+  trigger,
+  items,
+  disabled,
+  align = "left",
+}: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -89,7 +96,7 @@ export function DropdownMenu({ label, trigger, items, disabled }: DropdownMenuPr
       <button
         ref={triggerRef}
         type="button"
-        className="bg-olive-300 grid place-items-center px-4 rounded-md disabled:opacity-50"
+        className="bg-olive-300 grid place-items-center min-h-11 min-w-11 px-3 rounded-md active:scale-[0.98] transition-transform duration-100 motion-reduce:transition-none disabled:opacity-50"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -107,7 +114,9 @@ export function DropdownMenu({ label, trigger, items, disabled }: DropdownMenuPr
           role="menu"
           aria-label={label}
           onKeyDown={handleMenuKeyDown}
-          className="absolute left-0 top-full z-50 mt-2 min-w-56 overflow-hidden rounded-md bg-olive-200 shadow-lg"
+          className={`popover-enter absolute top-full z-50 mt-2 min-w-56 overflow-hidden rounded-md bg-olive-200 shadow-lg border border-black/5 ${
+            align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"
+          }`}
         >
           {items.map((item) => (
             <button

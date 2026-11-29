@@ -254,6 +254,20 @@ export const api = {
   },
   receiptStatus: (id: string) => request<{ id: string; status: string; issues: string[]; updated_at: string }>(`/receipts/${id}/status`),
   createTracker: (name: string, currency: string) => request<Ledger>("/ledgers", { method: "POST", body: JSON.stringify({ name, currency }) }),
+  updateLedger: (id: string, payload: { name?: string; currency?: string }) =>
+    request<Ledger & { members: LedgerMember[] }>(`/ledgers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteLedger: (id: string) =>
+    request<void>(`/ledgers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  leaveLedger: (id: string) =>
+    request<void>(`/ledgers/${encodeURIComponent(id)}/leave`, { method: "POST" }),
+  kickMember: (ledgerId: string, userId: string) =>
+    request<void>(
+      `/ledgers/${encodeURIComponent(ledgerId)}/members/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
   joinTracker: (code: string) => request<{ ledger_id: string }>("/invites/join", { method: "POST", body: JSON.stringify({ code }) }),
   listInvites: (ledgerId: string) =>
     request<{ invites: LedgerInvite[] }>(`/ledgers/${encodeURIComponent(ledgerId)}/invites`),

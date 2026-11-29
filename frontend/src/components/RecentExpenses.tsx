@@ -88,7 +88,6 @@ export function RecentExpenses({
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (
-      !groupByMonth ||
       !hasMore ||
       !onLoadMore ||
       loadingMore ||
@@ -106,7 +105,7 @@ export function RecentExpenses({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [error, groupByMonth, hasMore, loadingMore, onLoadMore]);
+  }, [error, hasMore, loadingMore, onLoadMore]);
 
   const groups = groupByMonth
     ? items.reduce<Map<string, RecentExpenseItem[]>>((result, item) => {
@@ -133,26 +132,26 @@ export function RecentExpenses({
       <Link
         key={item.id}
         to={receiptDetailPath(ledgerId, item.receipt_id)}
-        className="home-expense-card flex flex-row gap-4 items-center justify-between px-4 py-3"
+        className="flex flex-row gap-4 items-center justify-between px-4 py-3 active:bg-olive-100/80 transition-colors duration-100"
       >
-        <span className="flex flex-row items-center gap-4 min-w-0">
+        <span className="flex flex-row items-center gap-4 min-w-0 flex-1">
           <span
-            className={`home-expense-category-icon w-8 h-8 rounded-full ${categoryColor} text-white grid place-items-center`}
+            className={`w-8 h-8 rounded-full shrink-0 ${categoryColor} text-white grid place-items-center`}
             aria-hidden="true"
           >
             <CategoryIcon width={18} height={18} />
           </span>
-          <span className="home-expense-description flex flex-col items-start">
-            <strong className="font-semibold text-md">{itemName}</strong>
-            <small className="text-xs">
+          <span className="flex flex-col items-start min-w-0 flex-1">
+            <strong className="font-semibold text-md truncate w-full">{itemName}</strong>
+            <small className="text-xs opacity-70">
               {groupByMonth && item.purchased_on
                 ? formatPurchaseDate(item.purchased_on)
                 : formatAddedAt(item.created_at)}
             </small>
           </span>
         </span>
-        <span className="flex flex-row items-center gap-4">
-          <span className="flex flex-row items-center text-sm">
+        <span className="flex flex-row items-center gap-3 shrink-0">
+          <span className="flex flex-row items-center text-sm tabular-nums">
             <SiRemove aria-hidden="true" />
             <span className="font-semibold text-(--color-accent)">
               {formatAmount(amount, currency)}
@@ -166,14 +165,31 @@ export function RecentExpenses({
 
   return (
     <section className="w-full px-1 mt-2 mb-3">
-      
-
       {error && items.length === 0 ? (
         <ErrorState title="Gagal memuat riwayat" message={error} onRetry={onRetry} />
       ) : loading ? (
-        <LoadingState label="Memuat riwayat pengeluaran…" />
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Memuat riwayat pengeluaran…"
+          className="flex flex-col bg-white divide-y divide-gray-100 rounded-lg overflow-hidden animate-pulse motion-reduce:animate-none"
+        >
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="flex items-center justify-between gap-4 px-4 py-3.5">
+              <div className="flex items-center gap-4 flex-1">
+                <div className="w-8 h-8 rounded-full bg-olive-200 shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <div className="h-4 w-32 rounded bg-olive-200" />
+                  <div className="h-3 w-20 rounded bg-olive-100" />
+                </div>
+              </div>
+              <div className="h-4 w-16 rounded bg-olive-200" />
+            </div>
+          ))}
+          <span className="sr-only">Memuat riwayat pengeluaran…</span>
+        </div>
       ) : items.length === 0 ? (
-        <p className="muted text-sm text-center py-4">Belum ada pengeluaran yang tercatat.</p>
+        <p className="text-sm opacity-65 text-center py-6">Belum ada pengeluaran yang tercatat.</p>
       ) : (
         <div className="flex flex-col bg-white divide-y divide-gray-100 rounded-lg overflow-hidden">
           {groups
@@ -202,7 +218,7 @@ export function RecentExpenses({
         <ErrorState title="Gagal memuat riwayat" message={error} onRetry={onRetry} />
       )}
       {loadingMore && <LoadingState label="Memuat pengeluaran berikutnya…" />}
-      {groupByMonth && hasMore && <div ref={sentinelRef} aria-hidden="true" className="h-1" />}
+      {hasMore && <div ref={sentinelRef} aria-hidden="true" className="h-1" />}
     </section>
   );
 }

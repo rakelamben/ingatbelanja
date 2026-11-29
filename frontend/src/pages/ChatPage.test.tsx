@@ -271,4 +271,143 @@ describe("ChatPage (Sprint D)", () => {
       );
     });
   });
+
+  it("shows chat skeleton without AI thinking bubble while switching threads", async () => {
+    vi.mocked(api.chatThreads).mockResolvedValueOnce({
+      threads: [
+        { id: "th-1", title: "Belanja Harian", created_at: "2026-11-25", updated_at: "2026-11-25" },
+        { id: "th-2", title: "Liburan Bali", created_at: "2026-11-24", updated_at: "2026-11-24" },
+      ],
+    });
+    let resolveSecondThread!: (value: {
+      messages: { id: string; role: "user" | "assistant"; content: string; verified: boolean }[];
+    }) => void;
+    vi.mocked(api.chatMessages)
+      .mockResolvedValueOnce({ messages: [] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecondThread = resolve;
+          }),
+      );
+
+    render(
+      <SessionProvider initialSession={mockSession}>
+        <ChatPage />
+      </SessionProvider>,
+    );
+
+    const select = (await screen.findByLabelText("Pilih percakapan")) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("th-1"));
+
+    fireEvent.change(select, { target: { value: "th-2" } });
+
+    expect(screen.getByRole("status", { name: "Memuat riwayat percakapan…" })).toBeTruthy();
+    expect(screen.queryByText("AI sedang berpikir…")).toBeNull();
+
+    resolveSecondThread({
+      messages: [
+        { id: "m-9", role: "assistant", content: "Ringkasan Liburan Bali.", verified: true },
+      ],
+    });
+
+    expect(await screen.findByText("Ringkasan Liburan Bali.")).toBeTruthy();
+  });
+
+  it("marks failed message and retries cleanly without duplicating bubble", async () => {
+    vi.mocked(api.chatThreads).mockResolvedValue({
+      threads: [{ id: "th-1", title: "Chat", created_at: "", updated_at: "" }],
+    });
+    vi.mocked(api.chatMessages).mockResolvedValue({ messages: [] });
+    vi.mocked(api.sendChat)
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockResolvedValueOnce({
+        id: "resp-retry",
+        content: "Total belanja bulan ini Rp 200.000.",
+        verified: true,
+        blocks: [],
+      });
+
+    render(
+      <SessionProvider initialSession={mockSession}>
+        <ChatPage />
+      </SessionProvider>,
+    );
+
+    const input = await screen.findByPlaceholderText(/tanyakan pola pengeluaranmu/i);
+    fireEvent.change(input, { target: { value: "Cek total bulan ini" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+
+    expect(await screen.findByText("Gagal terkirim")).toBeTruthy();
+    const retryBtn = screen.getByRole("button", { name: "Coba lagi" });
+    fireEvent.click(retryBtn);
+
+    expect(await screen.findByText("Total belanja bulan ini Rp 200.000.")).toBeTruthy();
+    expect(screen.queryByText("Gagal terkirim")).toBeNull();
+    expect(screen.getAllByText("Cek total bulan ini")).toHaveLength(1);
+    expect(api.sendChat).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes watched ledger modal on Escape key and scrim click", async () => {
+    vi.mocked(api.chatThreads).mockResolvedValue({
+      threads: [{ id: "th-1", title: "Chat", created_at: "", updated_at: "" }],
+    });
+    vi.mocked(api.chatMessages).mockResolvedValue({ messages: [] });
+
+    render(
+      <SessionProvider initialSession={mockSession}>
+        <ChatPage />
+      </SessionProvider>,
+    );
+
+    const openBtn = await screen.findByRole("button", { name: "Pilih buku yang dipantau" });
+    await waitFor(() => expect((openBtn as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.click(openBtn);
+    expect(screen.getByRole("dialog", { name: "Pilih buku yang dipantau" })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(openBtn);
+    const dialogBackdrop = screen.getByRole("dialog", { name: "Pilih buku yang dipantau" });
+    fireEvent.click(dialogBackdrop);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("copies assistant answer when user clicks Salin", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    vi.mocked(api.chatThreads).mockResolvedValue({
+      threads: [{ id: "th-1", title: "Chat", created_at: "", updated_at: "" }],
+    });
+    vi.mocked(api.chatMessages).mockResolvedValue({
+      messages: [
+        {
+          id: "m-copy",
+          role: "assistant",
+          content: "Total belanja minggu ini Rp 75.000.",
+          verified: true,
+        },
+      ],
+    });
+
+    render(
+      <SessionProvider initialSession={mockSession}>
+        <ChatPage />
+      </SessionProvider>,
+    );
+
+    const copyBtn = await screen.findByRole("button", { name: "Salin jawaban" });
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("Total belanja minggu ini Rp 75.000.");
+    });
+    expect(screen.getByText("Tersalin")).toBeTruthy();
+  });
 });

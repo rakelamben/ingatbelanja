@@ -194,7 +194,7 @@ def send_message(thread_id):
                     return f"Rp {amount:,}".replace(",", ".")
                 return f"{currency} {amount / 100:,.2f}"
 
-            allowed: set[str] = {str(len(watched_ledgers))}
+            allowed: set[str] = {str(len(watched_ledgers)), date.today().isoformat()}
             for call in result.get("tool_calls", []):
                 tool_result = call.get("result", {})
                 _collect_numbers(tool_result, allowed)
@@ -203,60 +203,142 @@ def send_message(thread_id):
 
             content, verified = verify_answer(result.get("content", ""), allowed, payload.content)
             blocks = []
+            seen_block_titles: set[str] = set()
             budget_rows = []
+            seen_budget_ledgers: set[str] = set()
+
+            def _add_block(title: str, columns: list[str], rows: list[list[str]]):
+                if not rows or title in seen_block_titles:
+                    return
+                seen_block_titles.add(title)
+                blocks.append(
+                    {
+                        "type": "table",
+                        "title": title,
+                        "columns": columns,
+                        "rows": rows,
+                    }
+                )
+
+            def _append_budget_entry(entry: dict):
+                if entry.get("limit_minor") is None:
+                    return
+                name_key = entry.get("ledger_name") or "-"
+                if name_key in seen_budget_ledgers:
+                    return
+                seen_budget_ledgers.add(name_key)
+                cur = entry.get("currency") or "IDR"
+                level_map = {"normal": "Aman", "warning": "Hampir penuh", "over": "Melebihi batas"}
+                budget_rows.append(
+                    [
+                        name_key,
+                        _fmt_amount(entry.get("spent_minor"), cur),
+                        _fmt_amount(entry.get("limit_minor"), cur),
+                        level_map.get(str(entry.get("level") or "normal"), str(entry.get("level") or "normal")),
+                    ]
+                )
+
             for call in result.get("tool_calls", []):
                 name = call.get("name")
                 value = call.get("result", {})
                 if not isinstance(value, dict):
                     continue
-                currency = value.get("currency", "IDR")
+                currency = value.get("currency") or "IDR"
                 ledger_name = value.get("ledger_name")
                 if value.get("groups"):
-                    blocks.append(
-                        {
-                            "type": "table",
-                            "title": f"Ringkasan — {ledger_name}" if ledger_name else "Ringkasan",
-                            "columns": ["Kelompok", "Jumlah"],
-                            "rows": [
+                    has_qty = any("total_qty" in item for item in value["groups"])
+                    if has_qty:
+                        _add_block(
+                            f"Item Teratas — {ledger_name}" if ledger_name else "Item Teratas",
+                            ["Item", "Qty", "Jumlah"],
+                            [
+                                [
+                                    item["label"],
+                                    str(item.get("total_qty", "-")),
+                                    _fmt_amount(item.get("amount_minor"), currency),
+                                ]
+                                for item in value["groups"]
+                            ],
+                        )
+                    else:
+                        _add_block(
+                            f"Ringkasan — {ledger_name}" if ledger_name else "Ringkasan",
+                            ["Kelompok", "Jumlah"],
+                            [
                                 [item["label"], _fmt_amount(item.get("amount_minor"), currency)]
                                 for item in value["groups"]
                             ],
-                        }
-                    )
+                        )
                 if value.get("items"):
-                    blocks.append(
-                        {
-                            "type": "table",
-                            "title": f"Daftar Item — {ledger_name}" if ledger_name else "Daftar Item",
-                            "columns": ["Tanggal", "Item", "Toko", "Jumlah"],
-                            "rows": [
-                                [
-                                    item.get("date") or "-",
-                                    item.get("name") or "-",
-                                    item.get("merchant") or "-",
-                                    _fmt_amount(item.get("amount_minor"), currency),
-                                ]
-                                for item in value["items"]
-                            ],
-                        }
-                    )
-                if name == "get_budget_status" and value.get("limit_minor") is not None:
-                    budget_rows.append(
+                    _add_block(
+                        f"Daftar Item — {ledger_name}" if ledger_name else "Daftar Item",
+                        ["Tanggal", "Item", "Toko", "Qty", "Jumlah"],
                         [
-                            ledger_name or "-",
-                            _fmt_amount(value.get("spent_minor"), currency),
-                            _fmt_amount(value.get("limit_minor"), currency),
-                            str(value.get("level") or "normal"),
-                        ]
+                            [
+                                item.get("date") or "-",
+                                item.get("name") or "-",
+                                item.get("merchant") or "-",
+                                str(item.get("qty", 1)),
+                                _fmt_amount(item.get("amount_minor"), item.get("currency") or currency),
+                            ]
+                            for item in value["items"]
+                        ],
                     )
+                if value.get("receipts"):
+                    show_book_col = len(watched_ledgers) > 1
+                    cols = ["Tanggal", "Toko", "Buku", "Jumlah"] if show_book_col else ["Tanggal", "Toko", "Jumlah"]
+                    rows_out = [
+                        (
+                            [
+                                item.get("date") or "-",
+                                item.get("merchant") or "-",
+                                item.get("ledger_name") or "-",
+                                _fmt_amount(item.get("total_minor"), item.get("currency") or currency),
+                            ]
+                            if show_book_col
+                            else [
+                                item.get("date") or "-",
+                                item.get("merchant") or "-",
+                                _fmt_amount(item.get("total_minor"), item.get("currency") or currency),
+                            ]
+                        )
+                        for item in value["receipts"]
+                    ]
+                    _add_block(
+                        f"Daftar Transaksi — {ledger_name}" if ledger_name else "Daftar Transaksi",
+                        cols,
+                        rows_out,
+                    )
+                if name == "get_budget_status":
+                    if isinstance(value.get("budgets"), list):
+                        for entry in value["budgets"]:
+                            if isinstance(entry, dict):
+                                _append_budget_entry(entry)
+                    else:
+                        _append_budget_entry(value)
+                if name == "get_ledger_members" and isinstance(value.get("ledgers"), list):
+                    for book_entry in value["ledgers"]:
+                        members = book_entry.get("members") or []
+                        b_name = book_entry.get("ledger_name") or "Buku"
+                        b_cur = book_entry.get("currency") or "IDR"
+                        _add_block(
+                            f"Anggota — {b_name}",
+                            ["Nama", "Peran", "Transaksi", "Total"],
+                            [
+                                [
+                                    m.get("name") or "-",
+                                    "Pemilik" if m.get("role") == "owner" else "Anggota",
+                                    str(m.get("receipt_count", 0)),
+                                    _fmt_amount(m.get("total_spent_minor"), b_cur),
+                                ]
+                                for m in members
+                            ],
+                        )
             if budget_rows:
-                blocks.append(
-                    {
-                        "type": "table",
-                        "title": "Status Anggaran",
-                        "columns": ["Buku", "Terpakai", "Batas", "Status"],
-                        "rows": budget_rows,
-                    }
+                _add_block(
+                    "Status Anggaran",
+                    ["Buku", "Terpakai", "Batas", "Status"],
+                    budget_rows,
                 )
             connection = connect(settings.database_path)
             try:

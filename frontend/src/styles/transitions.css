@@ -40,6 +40,17 @@
   }
 }
 
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .page-transition-fade {
   animation: page-fade 160ms ease-out backwards;
 }
@@ -56,11 +67,16 @@
   animation: page-slide-up 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+.popover-enter {
+  animation: popover-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-transition-fade,
   .page-transition-forward,
   .page-transition-back,
-  .page-transition-sheet {
+  .page-transition-sheet,
+  .popover-enter {
     animation: none;
   }
 }

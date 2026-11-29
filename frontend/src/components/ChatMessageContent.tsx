@@ -152,7 +152,7 @@ export function ChatMessageContent({ content }: { content: string }) {
                   {block.rows.map((row, rowIdx) => (
                     <tr key={rowIdx}>
                       {row.map((cell, cellIdx) => (
-                        <td key={cellIdx} className="px-3 py-2 whitespace-nowrap">
+                        <td key={cellIdx} className="px-3 py-2 whitespace-nowrap tabular-nums">
                           {renderInline(cell)}
                         </td>
                       ))}

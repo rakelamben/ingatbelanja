@@ -9,6 +9,21 @@ def _normalize_token(token: str) -> set[str]:
     no_commas = token.replace(",", "")
     digits_only = re.sub(r"[.,]", "", token)
     variants.update({no_dots, no_commas, digits_only})
+
+    # Support decimal comma <-> dot equivalence (e.g. "12,5" <-> "12.5")
+    # and whole-number floats like "10.0" <-> "10".
+    decimal_match = re.fullmatch(r"(\d+)[.,](\d{1,2})", token)
+    if decimal_match:
+        whole, frac = decimal_match.group(1), decimal_match.group(2)
+        variants.add(f"{whole}.{frac}")
+        variants.add(f"{whole},{frac}")
+        stripped_frac = frac.rstrip("0")
+        if not stripped_frac:
+            variants.add(whole)
+        else:
+            variants.add(f"{whole}.{stripped_frac}")
+            variants.add(f"{whole},{stripped_frac}")
+
     for candidate in list(variants):
         if candidate.isdigit():
             variants.add(str(int(candidate)))

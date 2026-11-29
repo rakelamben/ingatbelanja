@@ -20,6 +20,10 @@ vi.mock("../lib/api", async () => {
       listInvites: vi.fn(),
       createInvite: vi.fn(),
       revokeInvite: vi.fn(),
+      updateLedger: vi.fn(),
+      deleteLedger: vi.fn(),
+      leaveLedger: vi.fn(),
+      kickMember: vi.fn(),
     },
   };
 });
@@ -300,5 +304,65 @@ describe("book details navigation", () => {
     expect(screen.getByText("Teman Terlibat")).toBeTruthy();
     expect(screen.getByText("Kamu")).toBeTruthy();
     expect(screen.getByText("Siti")).toBeTruthy();
+
+    // Member can leave the book via compact book menu
+    vi.mocked(api.leaveLedger).mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Menu buku" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Keluar dari buku" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keluar dari Buku" }));
+    await waitFor(() => {
+      expect(api.leaveLedger).toHaveBeenCalledWith("ledger-trip");
+    });
+  });
+
+  it("allows owner to rename book, kick a member, and delete the book", async () => {
+    vi.mocked(api.ledger).mockResolvedValueOnce({
+      ...book,
+      role: "owner",
+      members: [
+        { id: "user-1", username: "dewa", display_name: "Dewa", role: "owner" },
+        { id: "user-2", username: "siti", display_name: "Siti", role: "member" },
+      ],
+    });
+    vi.mocked(api.updateLedger).mockResolvedValue({
+      ...book,
+      name: "Liburan Bali",
+      role: "owner",
+      members: [
+        { id: "user-1", username: "dewa", display_name: "Dewa", role: "owner" },
+        { id: "user-2", username: "siti", display_name: "Siti", role: "member" },
+      ],
+    });
+    vi.mocked(api.kickMember).mockResolvedValue(undefined);
+    vi.mocked(api.deleteLedger).mockResolvedValue(undefined);
+
+    renderBookRoutes();
+    fireEvent.click(await screen.findByRole("link", { name: /liburan/i }));
+
+    // Rename
+    fireEvent.click(await screen.findByRole("button", { name: "Menu buku" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ubah nama buku" }));
+    fireEvent.change(screen.getByLabelText("Nama Buku Baru"), {
+      target: { value: "Liburan Bali" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Liburan Bali")).toBeTruthy();
+
+    // Kick member
+    fireEvent.click(screen.getByRole("button", { name: "Keluarkan" }));
+    const confirmKick = screen.getAllByRole("button", { name: "Keluarkan" }).at(-1)!;
+    fireEvent.click(confirmKick);
+    await waitFor(() => {
+      expect(api.kickMember).toHaveBeenCalledWith("ledger-trip", "user-2");
+    });
+    expect(screen.queryByText("Siti")).toBeNull();
+
+    // Delete book
+    fireEvent.click(screen.getByRole("button", { name: "Menu buku" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hapus buku" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hapus Buku" }));
+    await waitFor(() => {
+      expect(api.deleteLedger).toHaveBeenCalledWith("ledger-trip");
+    });
   });
 });
