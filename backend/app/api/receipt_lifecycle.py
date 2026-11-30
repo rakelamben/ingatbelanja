@@ -104,10 +104,15 @@ def _detail(connection, row):
         (row["id"],),
     ).fetchall()
     extraction = connection.execute(
-        "SELECT rule_candidate FROM extraction_runs WHERE receipt_id = ? "
+        "SELECT llm_output, rule_candidate FROM extraction_runs WHERE receipt_id = ? "
         "ORDER BY attempt DESC, created_at DESC LIMIT 1",
         (row["id"],),
     ).fetchone()
+    raw_candidate = (
+        extraction["llm_output"] or extraction["rule_candidate"]
+        if extraction
+        else None
+    )
     return {
         "id": row["id"],
         "ledger_id": row["ledger_id"],
@@ -131,11 +136,7 @@ def _detail(connection, row):
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "items": [dict(item) for item in items],
-        "extraction_candidate": (
-            json.loads(extraction["rule_candidate"])
-            if extraction and extraction["rule_candidate"]
-            else None
-        ),
+        "extraction_candidate": json.loads(raw_candidate) if raw_candidate else None,
     }
 
 

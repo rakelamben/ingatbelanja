@@ -11,6 +11,7 @@ from pathlib import Path
 from .db import connect, tx
 from .extraction import process_photo_receipt
 from .ocr import build_ocr_engine
+from .receipt_llm import build_receipt_structurer
 from .storage import cleanup_orphans
 from .utils import utc_now
 
@@ -139,6 +140,7 @@ class Worker:
         self.worker_id = worker_id or f"worker-{uuid.uuid4().hex}"
         self.queue = JobQueue(settings)
         self.ocr_engine = build_ocr_engine(settings)
+        self.receipt_structurer = build_receipt_structurer(settings)
         self.stop_event = threading.Event()
 
     def run_once(self) -> bool:
@@ -148,12 +150,18 @@ class Worker:
             return False
         try:
             if job["kind"] == "extract_receipt":
+                extract_kwargs = {
+                    "engine": self.ocr_engine,
+                    "min_mean_conf": self.settings.ocr_mean_conf_min,
+                }
+                if self.receipt_structurer is not None:
+                    extract_kwargs["structurer"] = self.receipt_structurer
+                    extract_kwargs["refine_mode"] = self.settings.ocr_llm_refine
                 process_photo_receipt(
                     self.settings.database_path,
                     self.settings.storage_dir,
                     job["receipt_id"],
-                    engine=self.ocr_engine,
-                    min_mean_conf=self.settings.ocr_mean_conf_min,
+                    **extract_kwargs,
                 )
             else:
                 raise ValueError(f"unsupported job kind: {job['kind']}")

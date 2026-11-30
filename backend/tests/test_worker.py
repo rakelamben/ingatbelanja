@@ -182,13 +182,24 @@ def test_worker_passes_configured_engine_to_receipt_extraction(monkeypatch, tmp_
                 "attempts": 1,
             }
 
-    def fake_extract(database_path, storage_dir, receipt_id, *, engine, min_mean_conf):
+    def fake_extract(
+        database_path,
+        storage_dir,
+        receipt_id,
+        *,
+        engine,
+        min_mean_conf,
+        structurer=None,
+        refine_mode=None,
+    ):
         observed.update(
             database_path=database_path,
             storage_dir=storage_dir,
             receipt_id=receipt_id,
             engine=engine,
             min_mean_conf=min_mean_conf,
+            structurer=structurer,
+            refine_mode=refine_mode,
         )
 
     monkeypatch.setattr("app.worker.build_ocr_engine", lambda _settings: engine)

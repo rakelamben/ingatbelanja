@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     llm_provider: str = "fake"
     groq_api_key: str | None = None
     groq_model: str = "openai/gpt-oss-120b"
-    groq_ocr_model: str | None = "llama-3.3-70b-versatile"
+    groq_ocr_model: str | None = "openai/gpt-oss-20b"
     ocr_llm_refine: str = "always"
     llm_timeout_s: int = 20
     ocr_engine: str = "fake"

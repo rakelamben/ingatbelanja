@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from .db import connect, tx
 from .ocr import FakeOcrEngine, OcrEngine, grouped_rows
+from .receipt_llm import ReceiptStructurer, ReceiptStructuringError
 from .receipt_parser import parse_rule_candidate
 from .utils import new_id, utc_now
+
+LOGGER = logging.getLogger(__name__)
 
 
 def process_photo_receipt(
@@ -15,6 +19,8 @@ def process_photo_receipt(
     receipt_id: str,
     engine: OcrEngine | None = None,
     min_mean_conf: float = 0.80,
+    structurer: ReceiptStructurer | None = None,
+    refine_mode: str = "always",
 ) -> dict:
     """Run the deterministic S2-S4 pipeline for one queued photo receipt.
 
@@ -48,7 +54,42 @@ def process_photo_receipt(
         ocr = engine or FakeOcrEngine()
         lines = ocr.read(path)
         rows = grouped_rows(lines)
-        candidate = parse_rule_candidate(rows, receipt["currency_code"])
+        rule_candidate = parse_rule_candidate(rows, receipt["currency_code"])
+        candidate = rule_candidate
+        llm_output: dict | None = None
+        token_count: int | None = None
+        error_code: str | None = None
+        source = "rule"
+        fallback_reason: str | None = None
+
+        mode = (refine_mode or "always").strip().lower()
+        should_refine = (
+            structurer is not None
+            and bool(rows)
+            and (mode == "always" or (mode == "fallback" and bool(rule_candidate["issues"])))
+        )
+        if should_refine:
+            try:
+                structured = structurer.refine(rows, receipt["currency_code"])
+                llm_output = structured.candidate
+                token_count = structured.token_count
+                candidate = llm_output
+                source = "llm"
+            except ReceiptStructuringError as err:
+                error_code = err.code
+                fallback_reason = str(err)
+                LOGGER.warning(
+                    "LLM receipt structuring failed (%s), falling back to rule parser: %s",
+                    err.code,
+                    err,
+                )
+            except Exception as err:  # Fallback safely on any unexpected structuring error
+                error_code = "LLM_UNEXPECTED_ERROR"
+                fallback_reason = str(err)
+                LOGGER.warning(
+                    "Unexpected LLM structuring error, falling back to rule parser: %s", err
+                )
+
         mean_conf = sum(line.score for line in lines) / len(lines) if lines else 0.0
         existing_issues = json.loads(receipt["issues"] or "[]")
         issues = list(
@@ -84,9 +125,13 @@ def process_photo_receipt(
                 (receipt_id,),
             ).fetchone()[0]
             merchant = candidate.get("merchant")
+            validation_payload: dict[str, object] = {"source": source, "issues": issues}
+            if fallback_reason:
+                validation_payload["fallback_reason"] = fallback_reason
             connection.execute(
                 "INSERT INTO extraction_runs(id, receipt_id, attempt, pipeline_version, ocr_engine, stage_ms, "
-                "mean_ocr_conf, ocr_lines, rule_candidate, validation_result, created_at) VALUES (?, ?, ?, 'phase8', ?, '{}', ?, ?, ?, ?, ?)",
+                "mean_ocr_conf, ocr_lines, rule_candidate, llm_output, validation_result, token_count, error_code, created_at) "
+                "VALUES (?, ?, ?, 'phase9', ?, '{}', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     new_id(),
                     receipt_id,
@@ -94,8 +139,11 @@ def process_photo_receipt(
                     type(ocr).__name__,
                     mean_conf,
                     json.dumps([line.__dict__ for line in lines]),
-                    json.dumps(candidate),
-                    json.dumps({"issues": issues}),
+                    json.dumps(rule_candidate),
+                    json.dumps(llm_output) if llm_output is not None else None,
+                    json.dumps(validation_payload),
+                    token_count,
+                    error_code,
                     now,
                 ),
             )

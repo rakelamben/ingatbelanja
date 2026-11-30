@@ -29,7 +29,9 @@ EXCLUDED_ITEM_RE = re.compile(
     r"qris|ovo|gopay|dana|shopeepay|transfer|card|edc|telp|kasir|npwp|bon|"
     r"no\.?\s*(?:struk|nota|telp|hp|wa)|total\s+(?:item|qty|pcs)|"
     r"poin|point|member|pelanggan|kritik|saran|sms|call\s*center|hotline|"
-    r"layanan\s*konsumen|terima\s*kasih|thank\s*you|selamat|bertambah)\b",
+    r"layanan\s*konsumen|terima\s*kasih|thank\s*you|selamat|bertambah|"
+    r"jl\.?|jalan|kec\.?|kab\.?|rt\d+|rw\d+|desa|kel\.?|"
+    r"gratis|ongkir|harga\s+jual|dpp|klikindomaret|belanja\s+lebih\s+mudah)\b",
     re.I,
 )
 PRICE_LIKE_RE = re.compile(
