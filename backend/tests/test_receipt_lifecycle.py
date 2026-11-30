@@ -327,3 +327,50 @@ def test_summary_top_items_and_recent_items_period_filter(tmp_path):
     assert oct_items.status_code == 200
     assert [item["name"] for item in oct_items.json["items"]] == ["Bakso"]
 
+
+def test_deleting_processing_receipt_cancels_queued_job_and_skips_ocr(tmp_path):
+    import io
+    import uuid
+
+    from app.extraction import process_photo_receipt
+    from PIL import Image
+
+    app = make_app(tmp_path)
+    client, csrf, ledger_id = register(app)
+
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 800), color="white").save(buf, format="JPEG")
+    buf.seek(0)
+    upload = client.post(
+        f"/api/v1/ledgers/{ledger_id}/receipts/photo",
+        data={"file": (buf, "struk.jpg")},
+        headers={"Idempotency-Key": str(uuid.uuid4()), "X-CSRF-Token": csrf},
+        content_type="multipart/form-data",
+    )
+    assert upload.status_code == 202
+    receipt_id = upload.json["id"]
+
+    cancel_res = client.delete(
+        f"/api/v1/receipts/{receipt_id}",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert cancel_res.status_code == 204
+
+    connection = connect(app.config["SETTINGS"].database_path)
+    try:
+        job = connection.execute(
+            "SELECT status, last_error FROM jobs WHERE receipt_id = ?", (receipt_id,)
+        ).fetchone()
+        assert job["status"] == "dead"
+        assert job["last_error"] == "cancelled by user"
+    finally:
+        connection.close()
+
+    # Even if a worker already claimed it, extraction skips deleted receipts cleanly
+    result = process_photo_receipt(
+        app.config["SETTINGS"].database_path,
+        app.config["SETTINGS"].storage_dir,
+        receipt_id,
+    )
+    assert result["status"] == "cancelled"
+

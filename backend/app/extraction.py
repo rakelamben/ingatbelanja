@@ -30,6 +30,20 @@ def process_photo_receipt(
         ).fetchone()
         if not receipt or not image:
             raise ValueError("photo receipt not found")
+        if receipt["deleted_at"] is not None:
+            now = utc_now()
+            with tx(connection, write=True):
+                connection.execute(
+                    "UPDATE jobs SET status = 'dead', last_error = 'cancelled by user', updated_at = ? "
+                    "WHERE receipt_id = ? AND status IN ('queued', 'running')",
+                    (now, receipt_id),
+                )
+            return {
+                "receipt_id": receipt_id,
+                "status": "cancelled",
+                "issues": [],
+                "candidate": None,
+            }
         path = Path(storage_dir) / image["processed_path"]
         ocr = engine or FakeOcrEngine()
         lines = ocr.read(path)
@@ -50,6 +64,21 @@ def process_photo_receipt(
         )
         now = utc_now()
         with tx(connection, write=True):
+            current = connection.execute(
+                "SELECT deleted_at FROM receipts WHERE id = ?", (receipt_id,)
+            ).fetchone()
+            if not current or current["deleted_at"] is not None:
+                connection.execute(
+                    "UPDATE jobs SET status = 'dead', last_error = 'cancelled by user', updated_at = ? "
+                    "WHERE receipt_id = ? AND status IN ('queued', 'running')",
+                    (now, receipt_id),
+                )
+                return {
+                    "receipt_id": receipt_id,
+                    "status": "cancelled",
+                    "issues": [],
+                    "candidate": None,
+                }
             next_attempt = connection.execute(
                 "SELECT COALESCE(MAX(attempt), 0) + 1 FROM extraction_runs WHERE receipt_id = ?",
                 (receipt_id,),

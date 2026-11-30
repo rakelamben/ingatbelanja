@@ -553,9 +553,15 @@ def delete_receipt(receipt_id: str):
             row = _receipt(connection, receipt_id)
             if row["created_by"] != _uid() and row["role"] != "owner":
                 raise ProblemError(403, "RECEIPT_DELETE_FORBIDDEN", "Delete permission is required")
+            now = utc_now()
             connection.execute(
                 "UPDATE receipts SET deleted_at = ?, updated_at = ? WHERE id = ?",
-                (utc_now(), utc_now(), receipt_id),
+                (now, now, receipt_id),
+            )
+            connection.execute(
+                "UPDATE jobs SET status = 'dead', last_error = 'cancelled by user', updated_at = ? "
+                "WHERE receipt_id = ? AND status = 'queued'",
+                (now, receipt_id),
             )
         return "", 204
     finally:

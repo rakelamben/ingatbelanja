@@ -57,6 +57,7 @@ class PaddleOcrEngine:
                 "lang": self.settings.ocr_language,
                 "use_doc_orientation_classify": self.settings.ocr_doc_preprocess,
                 "use_doc_unwarping": self.settings.ocr_doc_preprocess,
+                "use_textline_orientation": False,
                 "device": self.settings.ocr_device,
                 "enable_mkldnn": False,
             }

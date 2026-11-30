@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
@@ -46,6 +46,10 @@ const ISSUE_LABELS: Record<string, { label: string; desc: string }> = {
     label: "Hasil OCR Kurang Jelas",
     desc: "Periksa kembali teks dan angka yang dikenali dari foto struk.",
   },
+  EXTRACTION_FAILED: {
+    label: "Total Belum Terdeteksi",
+    desc: "Total struk belum terbaca otomatis. Periksa dan lengkapi nominal secara manual.",
+  },
 };
 
 export function ReceiptReviewPage() {
@@ -78,6 +82,7 @@ export function ReceiptReviewPage() {
   const [confirming, setConfirming] = useState(false);
   const [reprocessing, setReprocessing] = useState(false);
   const [isPhotoZoomed, setIsPhotoZoomed] = useState(false);
+  const userTouchedRef = useRef(false);
 
   const populateForm = useCallback(
     (data: ReceiptDetail, availableCategories: Category[], preserveEdits = false) => {
@@ -89,11 +94,13 @@ export function ReceiptReviewPage() {
         amount_minor: item.amount_minor,
         category_id: suggestReceiptCategoryId(item.name, availableCategories),
       }));
+      const defaultDate =
+        data.status === "processing" ? "" : new Date().toISOString().slice(0, 10);
 
       if (preserveEdits) {
         setMerchantName((cur) => cur || data.merchant_name || candidate?.merchant || "");
         setPurchasedOn(
-          (cur) => cur || data.purchased_on || candidate?.purchased_on || new Date().toISOString().slice(0, 10),
+          (cur) => cur || data.purchased_on || candidate?.purchased_on || defaultDate,
         );
         setCurrency((cur) => cur || data.currency || candidate?.currency || "IDR");
         setTotalMinor((cur) => cur ?? data.total_minor ?? candidate?.total_minor ?? null);
@@ -103,10 +110,9 @@ export function ReceiptReviewPage() {
         return;
       }
 
+      userTouchedRef.current = false;
       setMerchantName(data.merchant_name || candidate?.merchant || "");
-      setPurchasedOn(
-        data.purchased_on || candidate?.purchased_on || new Date().toISOString().slice(0, 10),
-      );
+      setPurchasedOn(data.purchased_on || candidate?.purchased_on || defaultDate);
       setCurrency(data.currency || candidate?.currency || "IDR");
       setTotalMinor(data.total_minor ?? candidate?.total_minor ?? null);
       setNote(data.note || "");
@@ -149,24 +155,31 @@ export function ReceiptReviewPage() {
   }, [receiptId, ledgerId, populateForm]);
 
   // Polling if receipt is processing
+  const receiptStatus = receipt?.status;
   useEffect(() => {
-    if (!receiptId || !receipt || receipt.status !== "processing") return;
+    if (!receiptId || receiptStatus !== "processing") return;
+    let cancelled = false;
     const interval = window.setInterval(async () => {
       try {
         const status = await api.receiptStatus(receiptId);
+        if (cancelled) return;
         if (status.status !== "processing") {
-          clearInterval(interval);
+          window.clearInterval(interval);
           const updated = await api.receipt(receiptId);
+          if (cancelled) return;
           setReceipt(updated);
-          populateForm(updated, categories, true);
+          populateForm(updated, categories, userTouchedRef.current);
         }
       } catch {
         // keep polling
       }
     }, 1500);
 
-    return () => clearInterval(interval);
-  }, [receiptId, receipt?.status, categories, populateForm]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [receiptId, receiptStatus, categories, populateForm]);
 
   useEffect(() => {
     if (!selectedItemId || !receipt?.items.some((item) => item.id === selectedItemId)) return;
@@ -210,6 +223,7 @@ export function ReceiptReviewPage() {
 
   // Add Item
   const handleAddItem = () => {
+    userTouchedRef.current = true;
     setItems((prev) => [
       ...prev,
       {
@@ -223,6 +237,7 @@ export function ReceiptReviewPage() {
 
   // Update Item
   const handleUpdateItem = (index: number, patch: Partial<ReceiptItem>) => {
+    userTouchedRef.current = true;
     setItems((prev) => {
       const next = [...prev];
       next[index] = { ...next[index], ...patch };
@@ -232,6 +247,7 @@ export function ReceiptReviewPage() {
 
   // Remove Item
   const handleRemoveItem = (index: number) => {
+    userTouchedRef.current = true;
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -334,6 +350,7 @@ export function ReceiptReviewPage() {
 
     try {
       await api.reprocessReceipt(receiptId);
+      userTouchedRef.current = false;
       setReceipt((prev) => (prev ? { ...prev, status: "processing" } : null));
       setSuccessMsg("Struk dikirim ulang untuk diproses OCR.");
     } catch (err) {
@@ -402,11 +419,25 @@ export function ReceiptReviewPage() {
   if (!receipt) return null;
 
   const isPhoto = receipt.source === "photo";
+  const isProcessing = receipt.status === "processing";
   const ledgerMinorUnit =
     currencies.find((item) => item.code === ledger?.currency)?.minor_unit ?? 0;
 
   return (
     <section className="receipt-review-page">
+      {isProcessing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-4 flex items-center gap-3 rounded-lg bg-olive-200 border border-black/10 px-4 py-3 text-sm"
+        >
+          <span className="spinner shrink-0" aria-hidden="true" />
+          <span>
+            OCR sedang memproses foto struk ini… Rincian akan otomatis terisi setelah selesai.
+          </span>
+        </div>
+      )}
+
       {error && (
         <Alert variant="error" onDismiss={() => setError("")} className="mb-4">
           {error}
@@ -478,6 +509,7 @@ export function ReceiptReviewPage() {
                   className="w-full text-xs"
                   onClick={handleReprocess}
                   loading={reprocessing}
+                  disabled={isProcessing}
                 >
                   <span>Scan Ulang</span>
                 </Button>
@@ -504,28 +536,47 @@ export function ReceiptReviewPage() {
         >
           <ExpenseEditor
             merchantName={merchantName}
-            onMerchantNameChange={setMerchantName}
+            onMerchantNameChange={(val) => {
+              userTouchedRef.current = true;
+              setMerchantName(val);
+            }}
             purchasedOn={purchasedOn}
-            onPurchasedOnChange={setPurchasedOn}
+            onPurchasedOnChange={(val) => {
+              userTouchedRef.current = true;
+              setPurchasedOn(val);
+            }}
             currency={currency}
-            onCurrencyChange={setCurrency}
+            onCurrencyChange={(val) => {
+              userTouchedRef.current = true;
+              setCurrency(val);
+            }}
             totalMinor={totalMinor}
-            onTotalMinorChange={setTotalMinor}
+            onTotalMinorChange={(val) => {
+              userTouchedRef.current = true;
+              setTotalMinor(val);
+            }}
             note={note}
-            onNoteChange={setNote}
+            onNoteChange={(val) => {
+              userTouchedRef.current = true;
+              setNote(val);
+            }}
             fxRate={fxRate}
-            onFxRateChange={setFxRate}
+            onFxRateChange={(val) => {
+              userTouchedRef.current = true;
+              setFxRate(val);
+            }}
             items={items}
             onAddItem={handleAddItem}
             onUpdateItem={handleUpdateItem}
             onRemoveItem={handleRemoveItem}
-            onRestoreItem={(index, restored) =>
+            onRestoreItem={(index, restored) => {
+              userTouchedRef.current = true;
               setItems((previous) => {
                 const next = [...previous];
                 next.splice(Math.min(index, next.length), 0, restored);
                 return next;
-              })
-            }
+              });
+            }}
             categories={categories}
             currencies={currencies}
             ledgerCurrency={ledger?.currency || "IDR"}
@@ -543,6 +594,7 @@ export function ReceiptReviewPage() {
               type="submit"
               variant="primary"
               loading={confirming}
+              disabled={isProcessing}
               className="flex-1 active:scale-[0.98] transition-transform duration-100"
             >
               <Icon name="check" size={18} />

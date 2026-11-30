@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     llm_provider: str = "fake"
     groq_api_key: str | None = None
     groq_model: str = "openai/gpt-oss-120b"
+    groq_ocr_model: str | None = "llama-3.3-70b-versatile"
+    ocr_llm_refine: str = "always"
     llm_timeout_s: int = 20
     ocr_engine: str = "fake"
     ocr_model_tier: str = "medium"
@@ -48,7 +50,7 @@ class Settings(BaseSettings):
     job_lease_s: int = 300
     job_max_attempts: int = 3
     job_retry_delays_s: str = "10,60"
-    worker_cycle_s: float = 5.0
+    worker_cycle_s: float = 1.5
     soft_delete_days: int = 30
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     backup_keep: int = 7
@@ -57,9 +59,9 @@ class Settings(BaseSettings):
     llm_max_tool_calls: int = 5
     groq_base_url: str = "https://api.groq.com/openai/v1"
 
-    @field_validator("ocr_cpu_threads", mode="before")
+    @field_validator("ocr_cpu_threads", "groq_ocr_model", mode="before")
     @classmethod
-    def empty_threads_are_automatic(cls, value):
+    def empty_optional_fields_are_none(cls, value):
         return None if value == "" else value
 
     def ensure_directories(self) -> None:

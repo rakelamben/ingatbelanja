@@ -21,6 +21,7 @@ vi.mock("../lib/api", async () => {
       ledger: vi.fn(),
       uploadPhoto: vi.fn(),
       receiptStatus: vi.fn(),
+      deleteReceipt: vi.fn(),
     },
   };
 });
@@ -83,6 +84,7 @@ describe("ReceiptCapturePage", () => {
       issues: [],
       updated_at: "2026-11-20T00:00:00Z",
     });
+    vi.mocked(api.deleteReceipt).mockResolvedValue(undefined);
   });
 
   function provideCamera({ torch = false, deviceIds = ["camera-1"] } = {}) {
@@ -110,7 +112,7 @@ describe("ReceiptCapturePage", () => {
     return track;
   }
 
-  function renderCapturePage() {
+  function renderCapturePage(props?: { pollIntervalMs?: number; maxPollAttempts?: number }) {
     return render(
       <MemoryRouter initialEntries={["/app/ledger/ledger-1/scan/capture"]}>
         <Routes>
@@ -122,7 +124,7 @@ describe("ReceiptCapturePage", () => {
               </LedgerProvider>
             }
           >
-            <Route path="scan/capture" element={<ReceiptCapturePage />} />
+            <Route path="scan/capture" element={<ReceiptCapturePage {...props} />} />
             <Route path="receipts/:receiptId" element={<p>OCR review form</p>} />
           </Route>
         </Routes>
@@ -190,5 +192,55 @@ describe("ReceiptCapturePage", () => {
         screen.getByRole("button", { name: "Matikan flash" }).getAttribute("aria-pressed"),
       ).toBe("true");
     });
+  });
+
+  it("cancels OCR processing immediately without confirmation when user clicks Batalkan", async () => {
+    vi.mocked(api.receiptStatus).mockResolvedValue({
+      id: "receipt-1",
+      status: "processing",
+      issues: [],
+      updated_at: "2026-11-20T00:00:00Z",
+    });
+    renderCapturePage({ pollIntervalMs: 50, maxPollAttempts: 20 });
+
+    const file = new File(["receipt"], "receipt.png", { type: "image/png" });
+    fireEvent.change(await screen.findByLabelText("Pilih foto struk dari galeri"), {
+      target: { files: [file] },
+    });
+
+    const cancelButton = await screen.findByRole("button", { name: "Batalkan" });
+    fireEvent.click(cancelButton);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(api.deleteReceipt).toHaveBeenCalledWith("receipt-1");
+    });
+    expect(screen.queryByText("OCR review form")).toBeNull();
+    expect(
+      (screen.getByLabelText("Pilih foto struk dari galeri") as HTMLInputElement).disabled,
+    ).toBe(false);
+  });
+
+  it("does not force-navigate while OCR is still processing after max poll attempts", async () => {
+    vi.mocked(api.receiptStatus).mockResolvedValue({
+      id: "receipt-1",
+      status: "processing",
+      issues: [],
+      updated_at: "2026-11-20T00:00:00Z",
+    });
+    renderCapturePage({ pollIntervalMs: 10, maxPollAttempts: 2 });
+
+    const file = new File(["receipt"], "receipt.png", { type: "image/png" });
+    fireEvent.change(await screen.findByLabelText("Pilih foto struk dari galeri"), {
+      target: { files: [file] },
+    });
+
+    expect(
+      await screen.findByText(/proses ocr memakan waktu lebih lama/i),
+    ).toBeTruthy();
+    expect(screen.queryByText("OCR review form")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tunggu lagi" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Buka tinjau struk" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
   });
 });

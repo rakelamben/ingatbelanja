@@ -124,6 +124,7 @@ def test_paddle_engine_disables_mkldnn(monkeypatch):
     assert observed["lang"] == "en"
     assert observed["use_doc_orientation_classify"] is False
     assert observed["use_doc_unwarping"] is False
+    assert observed["use_textline_orientation"] is False
 
 
 def test_paddle_engine_enables_document_preprocessing_when_configured(monkeypatch):

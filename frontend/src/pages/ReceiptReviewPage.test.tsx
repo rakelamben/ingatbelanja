@@ -13,6 +13,7 @@ vi.mock("../lib/api", async () => {
       ...((actual as Record<string, unknown>).api as Record<string, unknown>),
       ledger: vi.fn(),
       receipt: vi.fn(),
+      receiptStatus: vi.fn(),
       categories: vi.fn(),
       currencies: vi.fn(),
       patchReceipt: vi.fn(),
@@ -295,5 +296,86 @@ describe("ReceiptReviewPage", () => {
     });
 
     expect(screen.getByText(/konversi valuta asing \(usd → idr\)/i)).toBeTruthy();
+  });
+
+  it("shows processing banner, disables confirm, and fills OCR date once processing finishes", async () => {
+    const processingReceipt: ReceiptDetail = {
+      ...mockReceipt,
+      status: "processing",
+      merchant_name: null,
+      purchased_on: null,
+      total_minor: null,
+      total_ledger_minor: null,
+      issues: [],
+      items: [],
+      extraction_candidate: null,
+    };
+    const readyReceipt: ReceiptDetail = {
+      ...mockReceipt,
+      status: "ready",
+      merchant_name: "ALFAMART PERMATA GARDENIA",
+      purchased_on: "2020-11-20",
+      total_minor: 12200,
+      total_ledger_minor: 12200,
+      issues: [],
+      items: [],
+      extraction_candidate: {
+        merchant: "ALFAMART PERMATA GARDENIA",
+        merchant_line_ids: ["o1"],
+        merchant_confidence: 0.99,
+        purchased_on: "2020-11-20",
+        date_line_ids: ["o11"],
+        date_confidence: 0.99,
+        currency: "IDR",
+        total_minor: 12200,
+        total_line_ids: ["o7"],
+        total_confidence: 1,
+        items: [
+          {
+            name: "INDOMIE KOYA75G",
+            qty_milli: 1000,
+            unit_price_minor: 2600,
+            amount_minor: 2600,
+            line_ids: ["o6"],
+            confidence: 0.99,
+          },
+        ],
+        issues: [],
+      },
+    };
+
+    vi.mocked(api.receipt)
+      .mockResolvedValueOnce(processingReceipt)
+      .mockResolvedValueOnce(readyReceipt);
+    vi.mocked(api.receiptStatus).mockResolvedValue({
+      id: "rcpt-123",
+      status: "ready",
+      issues: [],
+      updated_at: "2026-11-20T00:05:00Z",
+    });
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/ocr sedang memproses foto struk ini/i),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /konfirmasi & simpan/i }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    await waitFor(
+      () => {
+        expect(screen.getByDisplayValue("ALFAMART PERMATA GARDENIA")).toBeTruthy();
+        expect(screen.getByDisplayValue("INDOMIE KOYA75G")).toBeTruthy();
+      },
+      { timeout: 4000 },
+    );
+
+    expect(screen.getByLabelText<HTMLInputElement>(/tanggal transaksi/i).value).toBe(
+      "2020-11-20",
+    );
+    expect(
+      (screen.getByRole("button", { name: /konfirmasi & simpan/i }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 });
