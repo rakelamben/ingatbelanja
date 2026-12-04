@@ -70,8 +70,9 @@ function ApexChart({
     let chart: ApexCharts | null = null;
     setChartError(false);
 
-    const chartModule =
-      chartType === "donut" ? import("apexcharts/donut") : import("apexcharts/line");
+    // ApexCharts exposes one browser module. The chart type is selected through
+    // the options, not through separate subpath entry points.
+    const chartModule = import("apexcharts");
 
     chartModule
       .then(({ default: ApexChartsLibrary }) => {

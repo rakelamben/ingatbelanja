@@ -13,24 +13,7 @@ const apexChartMock = vi.hoisted(() => ({
   destroy: vi.fn(),
 }));
 
-vi.mock("apexcharts/donut", () => ({
-  default: class MockApexCharts {
-    constructor(_element: HTMLElement, options: unknown) {
-      apexChartMock.create(options);
-    }
-
-    render() {
-      apexChartMock.render();
-      return Promise.resolve(this);
-    }
-
-    destroy() {
-      apexChartMock.destroy();
-    }
-  },
-}));
-
-vi.mock("apexcharts/line", () => ({
+vi.mock("apexcharts", () => ({
   default: class MockApexCharts {
     constructor(_element: HTMLElement, options: unknown) {
       apexChartMock.create(options);
