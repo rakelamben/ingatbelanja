@@ -13,19 +13,23 @@ from datetime import date, timedelta
 from pathlib import Path
 from importlib.metadata import version
 
-from backend.app.config import Settings
-from backend.app.db import assert_integrity, connect, migrate, tx
-from backend.app.worker import Worker, cleanup as worker_cleanup
-from backend.app.security import password_hash, validate_password
-from backend.app.utils import utc_now
-
-
 ROOT = Path(__file__).resolve().parent
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 STORAGE = ROOT / "storage"
 VENV = ROOT / ".venv"
 VENV_PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _load_backend_dependencies() -> None:
+    """Load backend modules only after setup has installed their dependencies."""
+    global Settings, assert_integrity, connect, migrate, tx
+    global Worker, worker_cleanup, password_hash, validate_password, utc_now
+    from backend.app.config import Settings
+    from backend.app.db import assert_integrity, connect, migrate, tx
+    from backend.app.worker import Worker, cleanup as worker_cleanup
+    from backend.app.security import password_hash, validate_password
+    from backend.app.utils import utc_now
 
 
 def run(command: list[str], cwd: Path = ROOT, *, check: bool = True) -> None:
@@ -56,7 +60,7 @@ def setup() -> None:
     )
     run(["npm", "install"], FRONTEND)
     STORAGE.mkdir(exist_ok=True)
-    print("Setup selesai. Jalankan: python tasks.py doctor")
+    print(f"Setup selesai. Jalankan: {VENV_PYTHON} tasks.py doctor")
 
 
 def doctor() -> int:
@@ -385,6 +389,8 @@ def main() -> int:
     parser.add_argument("username", nargs="?")
     parser.add_argument("new_password", nargs="?")
     args = parser.parse_args()
+    if args.command != "setup":
+        _load_backend_dependencies()
     commands = {
         "setup": setup,
         "doctor": doctor,

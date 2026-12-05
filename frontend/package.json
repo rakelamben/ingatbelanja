@@ -17,6 +17,7 @@
   "dependencies": {
     "@sargamicons/react": "^1.6.7",
     "@vitejs/plugin-react": "latest",
+    "apexcharts": "^5.3.6",
     "react": "latest",
     "react-dom": "latest",
     "react-router-dom": "^7.18.6",

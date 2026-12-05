@@ -78,14 +78,28 @@ ingatbelanja_v2/
 
 ## Setup Awal (Windows)
 
-**Prasyarat:** Python 3.12, Node.js LTS, dan npm.
+**Prasyarat:** Python 3.12, Node.js LTS, dan npm. Jalankan perintah berikut dari
+PowerShell pada root proyek (`D:\ingatbelanja`).
 
 ```powershell
-python tasks.py setup
+py -3.12 tasks.py setup
 copy .env.example .env
-python tasks.py doctor
-python tasks.py migrate
+.\.venv\Scripts\python.exe tasks.py doctor
+.\.venv\Scripts\python.exe tasks.py migrate
 ```
+
+Perintah `setup` membuat `.venv`, memasang dependency backend dan frontend, serta
+membuat folder `storage/`. Gunakan interpreter proyek (`.venv`) untuk semua
+perintah backend agar dependency yang dipasang digunakan:
+
+```powershell
+.\.venv\Scripts\python.exe tasks.py doctor
+.\.venv\Scripts\python.exe tasks.py migrate
+```
+
+Jika `setup` dari checkout lama gagal pada import `pydantic`, ambil perubahan
+terbaru terlebih dahulu lalu jalankan ulang `python tasks.py setup`. `tasks.py`
+kini menunda import backend sampai dependency setup selesai dipasang.
 
 Opsional — isi data demo lokal (2 akun sintetis `demo_alice` & `demo_bob`, 1 buku bersama, dan 20 struk terkonfirmasi):
 
@@ -105,7 +119,7 @@ Buka 2–3 terminal terpisah dari root proyek:
    ```powershell
    python tasks.py api
    ```
-2. **Background Worker OCR** *(diperlukan untuk memproses antrean scan foto struk)*:
+2. **Background Worker OCR** *(opsional; diperlukan untuk memproses antrean scan foto struk)*:
    ```powershell
    python tasks.py worker
    ```
@@ -114,6 +128,11 @@ Buka 2–3 terminal terpisah dari root proyek:
    cd frontend
    npm run dev
    ```
+
+Buka `http://localhost:5173` di browser, bukan port `8000`. Backend harus tetap
+berjalan karena Vite meneruskan request `/api` ke `http://localhost:8000`.
+Perintah `python tasks.py dev` hanya menjalankan backend; frontend tetap perlu
+dijalankan dengan `npm run dev` pada terminal kedua.
 
 > Backend berjalan tanpa *auto-reload*. Setelah mengubah kode Python di `backend/`, restart proses `python tasks.py api` (dan `worker` bila perlu).
 
